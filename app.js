@@ -554,6 +554,7 @@
             saveAuth(targetUrl, pendingKey);
             state.lastRotatedKey = pendingKey;
             try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+            refreshShareLoginQrIfOpen();
             showToast("\u0110\u00e3 t\u1ef1 \u0111\u1ed9ng kh\u00f4i ph\u1ee5c b\u1eb1ng m\u00e3 kh\u00f3a m\u1edbi.", "ok");
             return retryRes;
           }
@@ -1112,26 +1113,32 @@
         const imgUri = getImgUri(it.eventId, it.img);
         const avUri = getAvatarUri(it.uid, it.avatar);
         const pill = statusPillInfo(it.status, it.flag, it.approved);
-        const typeText = it.type ? it.type : "--";
+        const typeText = it.type ? it.type : "";
         const timeText = formatDisplayDateTime(it.tsIso);
-        const hoursText = (it.type === "Ra" && Number(it.hours) > 0) ? (" \u2022 " + formatHours(it.hours)) : "";
+        const hoursText = (it.type === "Ra" && Number(it.hours) > 0) ? formatHours(it.hours) : "";
 
         let mediaHtml;
         if (imgUri) {
-          mediaHtml = '<img class="thumb-img" src="' + escHtml(imgUri) + '" alt="\u1ea2nh ch\u1ea5m c\u00f4ng">';
+          mediaHtml = '<img class="log-thumb" src="' + escHtml(imgUri) + '" alt="\u1ea2nh ch\u1ea5m c\u00f4ng">';
         } else if (avUri) {
-          mediaHtml = '<div class="avatar-circle"><img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '"></div>';
+          mediaHtml = '<img class="log-thumb" src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">';
         } else {
-          mediaHtml = '<div class="avatar-circle">' + (it.hasImg ? SVG.camera : escHtml(initialsOf(it.name, it.uid))) + "</div>";
+          mediaHtml = '<div class="log-thumb log-thumb-empty">' + (it.hasImg ? SVG.camera : escHtml(initialsOf(it.name, it.uid))) + "</div>";
         }
 
-        html += '<div class="item-card is-clickable" data-action="open-lightbox" data-event-id="' + escHtml(it.eventId) + '">' +
+        const subParts = '<span class="log-time tabular">' + escHtml(timeText) + "</span>" +
+          (typeText ? '<span class="log-type-tag">' + escHtml(typeText) + "</span>" : "") +
+          (hoursText ? '<span class="log-hours tabular">' + escHtml(hoursText) + "</span>" : "");
+
+        html += '<div class="item-card log-card is-clickable" data-action="open-lightbox" data-event-id="' + escHtml(it.eventId) + '">' +
           mediaHtml +
-          '<div class="item-body">' +
-            '<div class="item-title">' + escHtml(it.name || it.uid) + "</div>" +
-            '<div class="item-sub tabular">' + escHtml(timeText + " \u2022 " + typeText + hoursText) + "</div>" +
+          '<div class="log-content">' +
+            '<div class="log-head">' +
+              '<div class="log-name">' + escHtml(it.name || it.uid) + "</div>" +
+              '<span class="pill ' + escHtml(pill.cls) + '">' + escHtml(pill.text) + "</span>" +
+            "</div>" +
+            '<div class="log-sub-row">' + subParts + "</div>" +
           "</div>" +
-          '<div class="item-end"><span class="pill ' + escHtml(pill.cls) + '">' + escHtml(pill.text) + "</span></div>" +
         "</div>";
       }
       listEl.innerHTML = html;
@@ -1179,6 +1186,29 @@
     return null;
   }
 
+  function buildLightboxMetaHtml(rec, timeText, pill, noteText) {
+    let html = '<div class="lb-meta-top">' +
+      '<div class="lb-meta-name">' + escHtml(rec.name || rec.uid) +
+        '<span class="lb-meta-uid">(' + escHtml(rec.uid) + ")</span>" +
+      "</div>" +
+      '<span class="pill ' + escHtml(pill.cls) + '">' + escHtml(pill.text) + "</span>" +
+    "</div>" +
+    '<div class="lb-meta-row">' +
+      '<span class="lb-meta-label">Th\u1eddi gian</span>' +
+      '<span class="lb-meta-val tabular">' + escHtml(timeText) + (rec.type ? " \u2022 " + escHtml(rec.type) : "") + "</span>" +
+    "</div>";
+    if (rec.flag && !rec.approved) {
+      html += '<div class="lb-meta-row">' +
+        '<span class="lb-meta-label">C\u1ea7n ki\u1ec3m tra</span>' +
+        '<span class="lb-meta-val">' + escHtml(cleanServerText(rec.flag)) + "</span>" +
+      "</div>";
+    }
+    if (noteText) {
+      html += '<div class="lb-meta-note">' + escHtml(noteText) + "</div>";
+    }
+    return html;
+  }
+
   async function openLightbox(eventId) {
     const id = String(eventId || "").trim();
     if (!id) return;
@@ -1191,7 +1221,10 @@
     state.lightboxEventId = id;
 
     const photoEl = $("lb-photo");
+    const photoFrame = $("lb-photo-frame");
+    const photoEmptyText = document.querySelector("[data-lb-photo-empty-text]");
     const avEl = $("lb-avatar");
+    const avFrame = $("lb-avatar-frame");
     const metaEl = $("lb-meta");
     const approveBtn = $("btn-lb-approve");
     const deleteBtn = $("btn-lb-delete");
@@ -1201,11 +1234,20 @@
       if (avUri) avEl.setAttribute("src", avUri);
       else avEl.removeAttribute("src");
     }
+    if (avFrame) avFrame.classList.toggle("has-img", Boolean(avUri));
 
     const existingImg = getImgUri(id, rec.img);
     if (photoEl) {
       if (existingImg) photoEl.setAttribute("src", existingImg);
       else photoEl.removeAttribute("src");
+    }
+    if (photoFrame) photoFrame.classList.toggle("has-img", Boolean(existingImg));
+
+    const shouldFetchImg = !existingImg && (rec.hasImg || found.source === "pending");
+    if (photoEmptyText) {
+      photoEmptyText.textContent = shouldFetchImg
+        ? "\u0110ang t\u1ea3i \u1ea3nh..."
+        : "Ch\u01b0a c\u00f3 \u1ea3nh";
     }
 
     const hasFlag = Boolean(rec.flag && !rec.approved);
@@ -1216,25 +1258,19 @@
     if (deleteBtn) deleteBtn.disabled = false;
 
     const timeText = rec.tsIso ? formatDisplayDateTime(rec.tsIso) : (rec.time || "--");
-    const statusText = rec.status ? cleanServerText(rec.status) : (hasFlag ? cleanServerText(rec.flag) : "--");
-    let metaHtml = "<strong>" + escHtml(rec.name || rec.uid) + "</strong> (" + escHtml(rec.uid) + ")<br>" +
-      "Th\u1eddi gian: <span class=\"tabular\">" + escHtml(timeText) + "</span>" +
-      (rec.type ? " \u2022 " + escHtml(rec.type) : "") + "<br>" +
-      "Tr\u1ea1ng th\u00e1i: " + escHtml(statusText);
-    if (rec.flag && !rec.approved) {
-      metaHtml += "<br>Ghi ch\u00fa \u1ea3nh: " + escHtml(cleanServerText(rec.flag));
-    }
-    if (!existingImg && rec.hasImg) {
-      metaHtml += "<br><em>\u0110ang t\u1ea3i \u1ea3nh g\u1ed1c...</em>";
+    const pill = statusPillInfo(rec.status || (hasFlag ? "C\u1ea7n ki\u1ec3m tra" : "--"), rec.flag, rec.approved);
+    let initNote = "";
+    if (shouldFetchImg) {
+      initNote = "\u0110ang t\u1ea3i \u1ea3nh ch\u1ea5m c\u00f4ng...";
     } else if (!existingImg && !rec.hasImg && found.source === "log") {
-      metaHtml += "<br><em>L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.</em>";
+      initNote = "L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.";
     }
-    if (metaEl) metaEl.innerHTML = metaHtml;
+    if (metaEl) metaEl.innerHTML = buildLightboxMetaHtml(rec, timeText, pill, initNote);
 
     openModal("modal-lightbox");
 
     // Lazy-load full image when hasImg && !img (or pending photo without inline img)
-    if (!existingImg && (rec.hasImg || found.source === "pending")) {
+    if (shouldFetchImg) {
       const res = await callApi("appGetImage", { eventId: id });
       if (state.lightboxEventId !== id) return;
       if (res.ok && res.data && res.data.img) {
@@ -1245,15 +1281,14 @@
           if (found.source === "log") rec.img = safe;
         }
       }
+      const finalImg = getImgUri(id, "");
+      if (photoFrame) photoFrame.classList.toggle("has-img", Boolean(finalImg));
+      if (photoEmptyText && !finalImg) {
+        photoEmptyText.textContent = "Kh\u00f4ng c\u00f2n \u1ea3nh";
+      }
       if (metaEl) {
-        const finalImg = getImgUri(id, "");
-        const noteLine = finalImg ? "" : "<br><em>\u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u tr\u00ean m\u00e1y ch\u1ee7.</em>";
-        metaEl.innerHTML = "<strong>" + escHtml(rec.name || rec.uid) + "</strong> (" + escHtml(rec.uid) + ")<br>" +
-          "Th\u1eddi gian: <span class=\"tabular\">" + escHtml(timeText) + "</span>" +
-          (rec.type ? " \u2022 " + escHtml(rec.type) : "") + "<br>" +
-          "Tr\u1ea1ng th\u00e1i: " + escHtml(statusText) +
-          (rec.flag && !rec.approved ? "<br>Ghi ch\u00fa \u1ea3nh: " + escHtml(cleanServerText(rec.flag)) : "") +
-          noteLine;
+        const noteLine = finalImg ? "" : "\u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u tr\u00ean m\u00e1y ch\u1ee7.";
+        metaEl.innerHTML = buildLightboxMetaHtml(rec, timeText, pill, noteLine);
       }
     }
   }
@@ -2304,6 +2339,504 @@
     }
   }
 
+  // ==================== OFFLINE QR SVG GENERATOR (ISO/IEC 18004, Level M, V1-V20) ====================
+  const QR_GF_EXP = new Uint8Array(512);
+  const QR_GF_LOG = new Uint8Array(256);
+  (function initQrGf() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      QR_GF_EXP[i] = x;
+      QR_GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 256) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+  })();
+
+  // Level M EC block table: [ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data] for V1..V20
+  const QR_M_BLOCKS = [
+    null,
+    [10, 1, 16, 0, 0],   // V1
+    [16, 1, 28, 0, 0],   // V2
+    [26, 1, 44, 0, 0],   // V3
+    [18, 2, 32, 0, 0],   // V4
+    [24, 2, 43, 0, 0],   // V5
+    [16, 4, 27, 0, 0],   // V6
+    [18, 4, 31, 0, 0],   // V7
+    [22, 2, 38, 2, 39],  // V8
+    [22, 3, 36, 2, 37],  // V9
+    [26, 4, 43, 1, 44],  // V10
+    [30, 1, 50, 4, 51],  // V11
+    [22, 6, 36, 2, 37],  // V12
+    [22, 8, 37, 1, 38],  // V13
+    [24, 4, 40, 5, 41],  // V14
+    [24, 5, 41, 5, 42],  // V15
+    [28, 7, 45, 3, 46],  // V16
+    [28, 10, 46, 1, 47], // V17
+    [26, 9, 43, 4, 44],  // V18
+    [26, 3, 44, 11, 45], // V19
+    [26, 3, 41, 13, 42]  // V20
+  ];
+
+  const QR_ALIGN = [
+    null,
+    [],
+    [6, 18], [6, 22], [6, 26], [6, 30], [6, 34],
+    [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50],
+    [6, 30, 54], [6, 32, 58], [6, 34, 62],
+    [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74],
+    [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90]
+  ];
+
+  function qrUtf8Bytes(str) {
+    if (typeof TextEncoder === "function") {
+      return Array.from(new TextEncoder().encode(String(str || "")));
+    }
+    const enc = unescape(encodeURIComponent(String(str || "")));
+    const out = [];
+    for (let i = 0; i < enc.length; i++) out.push(enc.charCodeAt(i));
+    return out;
+  }
+
+  function qrGfMul(a, b) {
+    return (a === 0 || b === 0) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+  }
+
+  function qrRsDivisor(deg) {
+    const res = new Array(deg).fill(0);
+    res[deg - 1] = 1;
+    let root = 1;
+    for (let i = 0; i < deg; i++) {
+      for (let j = 0; j < deg; j++) {
+        res[j] = qrGfMul(res[j], root);
+        if (j + 1 < deg) res[j] ^= res[j + 1];
+      }
+      root = qrGfMul(root, 2);
+    }
+    return res;
+  }
+
+  function qrRsRemainder(data, ecLen) {
+    const gen = qrRsDivisor(ecLen);
+    const rem = new Array(ecLen).fill(0);
+    for (let i = 0; i < data.length; i++) {
+      const factor = data[i] ^ rem.shift();
+      rem.push(0);
+      for (let j = 0; j < ecLen; j++) {
+        rem[j] ^= qrGfMul(gen[j], factor);
+      }
+    }
+    return rem;
+  }
+
+  function qrFormatBits(mask) {
+    // Error correction Level M = 0b00
+    const data = (0 << 3) | mask;
+    let rem = data;
+    for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    return ((data << 10) | rem) ^ 0x5412;
+  }
+
+  function qrVersionBits(ver) {
+    let rem = ver;
+    for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+    return (ver << 12) | rem;
+  }
+
+  function qrMaskBit(mask, r, c) {
+    switch (mask) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+      case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+      case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      default: return false;
+    }
+  }
+
+  function qrPenalty(mat, size) {
+    let score = 0;
+    // N1: horizontal and vertical runs >= 5
+    for (let r = 0; r < size; r++) {
+      let run = 1;
+      for (let c = 1; c < size; c++) {
+        if (mat[r][c] === mat[r][c - 1]) {
+          run++;
+        } else {
+          if (run >= 5) score += 3 + (run - 5);
+          run = 1;
+        }
+      }
+      if (run >= 5) score += 3 + (run - 5);
+    }
+    for (let c = 0; c < size; c++) {
+      let run = 1;
+      for (let r = 1; r < size; r++) {
+        if (mat[r][c] === mat[r - 1][c]) {
+          run++;
+        } else {
+          if (run >= 5) score += 3 + (run - 5);
+          run = 1;
+        }
+      }
+      if (run >= 5) score += 3 + (run - 5);
+    }
+    // N2: 2x2 blocks
+    for (let r = 0; r < size - 1; r++) {
+      for (let c = 0; c < size - 1; c++) {
+        const v = mat[r][c];
+        if (v === mat[r][c + 1] && v === mat[r + 1][c] && v === mat[r + 1][c + 1]) {
+          score += 3;
+        }
+      }
+    }
+    // N3: finder-like patterns
+    const patA = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
+    const patB = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c <= size - 11; c++) {
+        let mA = true;
+        let mB = true;
+        for (let k = 0; k < 11; k++) {
+          const val = mat[r][c + k];
+          if (val !== patA[k]) mA = false;
+          if (val !== patB[k]) mB = false;
+          if (!mA && !mB) break;
+        }
+        if (mA || mB) score += 40;
+      }
+    }
+    for (let c = 0; c < size; c++) {
+      for (let r = 0; r <= size - 11; r++) {
+        let mA = true;
+        let mB = true;
+        for (let k = 0; k < 11; k++) {
+          const val = mat[r + k][c];
+          if (val !== patA[k]) mA = false;
+          if (val !== patB[k]) mB = false;
+          if (!mA && !mB) break;
+        }
+        if (mA || mB) score += 40;
+      }
+    }
+    // N4: dark ratio balance
+    let dark = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) dark += mat[r][c];
+    }
+    const pct = (dark * 100) / (size * size);
+    const k = Math.floor(Math.abs(pct - 50) / 5);
+    score += k * 10;
+    return score;
+  }
+
+  function generateQrMatrix(text) {
+    const bytes = qrUtf8Bytes(text);
+    let ver = 0;
+    for (let v = 1; v < QR_M_BLOCKS.length; v++) {
+      const b = QR_M_BLOCKS[v];
+      const dataCap = b[1] * b[2] + b[3] * b[4];
+      const countBits = v <= 9 ? 8 : 16;
+      const totalBitsNeeded = 4 + countBits + bytes.length * 8;
+      if (totalBitsNeeded <= dataCap * 8) {
+        ver = v;
+        break;
+      }
+    }
+    if (!ver) throw new Error("QR payload too long");
+
+    const spec = QR_M_BLOCKS[ver];
+    const ecLen = spec[0];
+    const g1Blocks = spec[1];
+    const g1Data = spec[2];
+    const g2Blocks = spec[3];
+    const g2Data = spec[4];
+    const dataCap = g1Blocks * g1Data + g2Blocks * g2Data;
+    const countBits = ver <= 9 ? 8 : 16;
+
+    const bits = [];
+    const pushBits = function (val, len) {
+      for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+    };
+    pushBits(0b0100, 4); // Byte mode
+    pushBits(bytes.length, countBits);
+    for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+    const capBits = dataCap * 8;
+    pushBits(0, Math.min(4, capBits - bits.length));
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const dataCodewords = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let cw = 0;
+      for (let j = 0; j < 8; j++) cw = (cw << 1) | bits[i + j];
+      dataCodewords.push(cw);
+    }
+    const pads = [0xEC, 0x11];
+    let pIdx = 0;
+    while (dataCodewords.length < dataCap) {
+      dataCodewords.push(pads[pIdx & 1]);
+      pIdx++;
+    }
+
+    // Split into RS blocks & interleave
+    const dataBlocks = [];
+    const ecBlocks = [];
+    let offset = 0;
+    for (let i = 0; i < g1Blocks; i++) {
+      const blk = dataCodewords.slice(offset, offset + g1Data);
+      offset += g1Data;
+      dataBlocks.push(blk);
+      ecBlocks.push(qrRsRemainder(blk, ecLen));
+    }
+    for (let i = 0; i < g2Blocks; i++) {
+      const blk = dataCodewords.slice(offset, offset + g2Data);
+      offset += g2Data;
+      dataBlocks.push(blk);
+      ecBlocks.push(qrRsRemainder(blk, ecLen));
+    }
+
+    const interleaved = [];
+    const maxDataLen = Math.max(g1Data, g2Data);
+    for (let i = 0; i < maxDataLen; i++) {
+      for (let b = 0; b < dataBlocks.length; b++) {
+        if (i < dataBlocks[b].length) interleaved.push(dataBlocks[b][i]);
+      }
+    }
+    for (let i = 0; i < ecLen; i++) {
+      for (let b = 0; b < ecBlocks.length; b++) {
+        interleaved.push(ecBlocks[b][i]);
+      }
+    }
+
+    const size = ver * 4 + 17;
+    const base = Array.from({ length: size }, function () { return new Uint8Array(size); });
+    const isFunc = Array.from({ length: size }, function () { return new Uint8Array(size); });
+
+    const setFunc = function (r, c, dark) {
+      base[r][c] = dark ? 1 : 0;
+      isFunc[r][c] = 1;
+    };
+
+    // Finder patterns + separators
+    const drawFinder = function (tr, tc) {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = tr + dr;
+          const c = tc + dc;
+          if (r < 0 || r >= size || c < 0 || c >= size) continue;
+          const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const dark = inOuter && (
+            dr === 0 || dr === 6 || dc === 0 || dc === 6 ||
+            (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)
+          );
+          setFunc(r, c, dark);
+        }
+      }
+    };
+    drawFinder(0, 0);
+    drawFinder(0, size - 7);
+    drawFinder(size - 7, 0);
+
+    // Alignment patterns
+    const pos = QR_ALIGN[ver];
+    for (let i = 0; i < pos.length; i++) {
+      for (let j = 0; j < pos.length; j++) {
+        const cr = pos[i];
+        const cc = pos[j];
+        const isFinderCorner =
+          (i === 0 && j === 0) ||
+          (i === 0 && j === pos.length - 1) ||
+          (i === pos.length - 1 && j === 0);
+        if (isFinderCorner) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+            setFunc(cr + dr, cc + dc, dark);
+          }
+        }
+      }
+    }
+
+    // Timing patterns
+    for (let i = 8; i < size - 8; i++) {
+      if (!isFunc[6][i]) setFunc(6, i, i % 2 === 0);
+      if (!isFunc[i][6]) setFunc(i, 6, i % 2 === 0);
+    }
+
+    // Dark module
+    setFunc(size - 8, 8, true);
+
+    // Reserve format info cells
+    for (let i = 0; i < 9; i++) {
+      if (!isFunc[8][i]) setFunc(8, i, false);
+      if (!isFunc[i][8]) setFunc(i, 8, false);
+    }
+    for (let i = 0; i < 8; i++) {
+      if (!isFunc[8][size - 1 - i]) setFunc(8, size - 1 - i, false);
+      if (!isFunc[size - 1 - i][8]) setFunc(size - 1 - i, 8, false);
+    }
+
+    // Version info (V7+)
+    if (ver >= 7) {
+      const vBits = qrVersionBits(ver);
+      for (let i = 0; i < 18; i++) {
+        const bit = ((vBits >>> i) & 1) === 1;
+        const a = size - 11 + (i % 3);
+        const b = Math.floor(i / 3);
+        setFunc(a, b, bit);
+        setFunc(b, a, bit);
+      }
+    }
+
+    // Place data codewords zigzag
+    let byteIdx = 0;
+    let bitIdx = 7;
+    let upward = true;
+    for (let col = size - 1; col >= 1; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < size; step++) {
+        const r = upward ? (size - 1 - step) : step;
+        for (let dx = 0; dx < 2; dx++) {
+          const c = col - dx;
+          if (isFunc[r][c]) continue;
+          let dark = 0;
+          if (byteIdx < interleaved.length) {
+            dark = (interleaved[byteIdx] >>> bitIdx) & 1;
+            bitIdx--;
+            if (bitIdx < 0) {
+              bitIdx = 7;
+              byteIdx++;
+            }
+          }
+          base[r][c] = dark;
+        }
+      }
+      upward = !upward;
+    }
+
+    // Choose best mask (0..7)
+    let bestMask = 0;
+    let bestScore = Infinity;
+    let bestMat = null;
+
+    for (let mask = 0; mask < 8; mask++) {
+      const mat = Array.from({ length: size }, function (_, r) { return new Uint8Array(base[r]); });
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (!isFunc[r][c] && qrMaskBit(mask, r, c)) {
+            mat[r][c] ^= 1;
+          }
+        }
+      }
+      const fBits = qrFormatBits(mask);
+      for (let i = 0; i <= 5; i++) mat[8][i] = (fBits >>> (14 - i)) & 1;
+      mat[8][7] = (fBits >>> 8) & 1;
+      mat[8][8] = (fBits >>> 7) & 1;
+      mat[7][8] = (fBits >>> 6) & 1;
+      for (let i = 0; i <= 5; i++) mat[i][8] = (fBits >>> i) & 1;
+      for (let i = 0; i < 7; i++) mat[size - 1 - i][8] = (fBits >>> (14 - i)) & 1;
+      for (let i = 0; i < 8; i++) mat[8][size - 8 + i] = (fBits >>> (7 - i)) & 1;
+      mat[size - 8][8] = 1;
+
+      const score = qrPenalty(mat, size);
+      if (score < bestScore) {
+        bestScore = score;
+        bestMask = mask;
+        bestMat = mat;
+      }
+    }
+
+    return { version: ver, mask: bestMask, size: size, modules: bestMat };
+  }
+
+  function renderQrSvg(text, quietZone) {
+    const qr = generateQrMatrix(text);
+    const border = quietZone !== undefined ? quietZone : 4;
+    const total = qr.size + border * 2;
+    let d = "";
+    for (let r = 0; r < qr.size; r++) {
+      const row = qr.modules[r];
+      for (let c = 0; c < qr.size; c++) {
+        if (row[c]) {
+          d += "M" + (c + border) + "," + (r + border) + "h1v1h-1z";
+        }
+      }
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + " " + total +
+      '" shape-rendering="crispEdges" role="img" aria-label="M\u00e3 QR \u0111\u0103ng nh\u1eadp nhanh">' +
+      '<rect width="' + total + '" height="' + total + '" fill="#FFFFFF"/>' +
+      '<path d="' + d + '" fill="#0F172A"/></svg>';
+  }
+
+  function encodeBase64UrlUtf8(str) {
+    const bytes = qrUtf8Bytes(str);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function buildQuickLoginUrl() {
+    if (!isValidHttpUrl(state.url) || !state.key) return "";
+    const base = String(window.location.href || "").split("#")[0].split("?")[0];
+    const encoded = encodeBase64UrlUtf8(state.url + "|" + state.key);
+    return base + "#cfg=" + encoded;
+  }
+
+  function renderShareLoginQr() {
+    const qrBox = $("share-qr-svg");
+    const capEl = $("share-qr-caption");
+    const copyBtn = $("btn-copy-login-link");
+    const loginUrl = buildQuickLoginUrl();
+    if (!loginUrl) {
+      if (qrBox) qrBox.innerHTML = "";
+      if (capEl) capEl.textContent = "Ch\u01b0a c\u00f3 th\u00f4ng tin \u0111\u0103ng nh\u1eadp h\u1ee3p l\u1ec7.";
+      if (copyBtn) copyBtn.disabled = true;
+      return false;
+    }
+    try {
+      if (qrBox) qrBox.innerHTML = renderQrSvg(loginUrl, 4);
+      const storeName = (state.dashboard && state.dashboard.storeName) ? state.dashboard.storeName : "5B Ch\u1ea5m C\u00f4ng";
+      if (capEl) capEl.textContent = storeName + " \u2022 Qu\u00e9t \u0111\u1ec3 v\u00e0o th\u1eb3ng App";
+      if (copyBtn) copyBtn.disabled = false;
+      return true;
+    } catch (err) {
+      if (qrBox) qrBox.innerHTML = "";
+      if (capEl) capEl.textContent = "Kh\u00f4ng t\u1ea1o \u0111\u01b0\u1ee3c m\u00e3 QR tr\u00ean thi\u1ebft b\u1ecb n\u00e0y.";
+      if (copyBtn) copyBtn.disabled = false;
+      return false;
+    }
+  }
+
+  function refreshShareLoginQrIfOpen() {
+    const modal = $("modal-share-login");
+    if (modal && !modal.hidden) {
+      renderShareLoginQr();
+    }
+  }
+
+  function openShareLoginModal() {
+    renderShareLoginQr();
+    openModal("modal-share-login");
+  }
+
+  async function copyQuickLoginLink() {
+    const loginUrl = buildQuickLoginUrl();
+    if (!loginUrl) {
+      showToast("Ch\u01b0a c\u00f3 th\u00f4ng tin \u0111\u0103ng nh\u1eadp \u0111\u1ec3 sao ch\u00e9p.", "err");
+      return;
+    }
+    const ok = await copyTextSafe(loginUrl);
+    showToast(
+      ok
+        ? "\u0110\u00e3 ch\u00e9p link \u0111\u0103ng nh\u1eadp nhanh."
+        : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c, vui l\u00f2ng th\u1eed l\u1ea1i.",
+      ok ? "ok" : "err"
+    );
+  }
+
   // Two-phase anti-lockout admin key rotation
   async function rotateAdminKey() {
     if (state.busy.has("rotate_key")) return;
@@ -2348,6 +2881,7 @@
     saveAuth(state.url, newKey);
     try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
     state.lastRotatedKey = newKey;
+    refreshShareLoginQrIfOpen();
 
     const newKeyBox = $("set-new-key-box");
     if (newKeyBox) {
@@ -2388,6 +2922,8 @@
     if (authKey) authKey.value = "";
     const newKeyBox = $("set-new-key-box");
     if (newKeyBox) newKeyBox.hidden = true;
+    const shareQrBox = $("share-qr-svg");
+    if (shareQrBox) shareQrBox.innerHTML = "";
 
     showAuthScreen("");
     showToast("\u0110\u00e3 \u0111\u0103ng xu\u1ea5t v\u00e0 x\u00f3a d\u1eef li\u1ec7u tr\u00ean m\u00e1y.", "ok");
@@ -2673,6 +3209,8 @@
         "btn-repair-formulas"
       );
     });
+    $("btn-open-share-login").addEventListener("click", openShareLoginModal);
+    $("btn-copy-login-link").addEventListener("click", copyQuickLoginLink);
     $("btn-rotate-key").addEventListener("click", rotateAdminKey);
     $("btn-copy-new-key").addEventListener("click", async function () {
       const codeEl = document.querySelector("#set-new-key-box [data-new-key-text]");

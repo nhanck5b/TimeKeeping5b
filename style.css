@@ -627,13 +627,109 @@ img {
 }
 
 .thumb-img {
-  width: 46px;
-  height: 46px;
+  width: 64px;
+  height: 64px;
   border-radius: 12px;
   object-fit: cover;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+/* ==================== LOG LIST CARDS (64x64) ==================== */
+.log-card {
+  padding: 10px 12px;
+  gap: 12px;
+  align-items: center;
+}
+
+.log-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 16px;
+  overflow: hidden;
+}
+
+.log-thumb-empty .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--text-faint);
+}
+
+.log-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.log-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.log-head .pill {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.log-sub-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.log-time {
+  white-space: nowrap;
+}
+
+.log-type-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.log-hours {
+  color: var(--text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* ==================== PILLS & BADGES ==================== */
@@ -1103,7 +1199,8 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
 }
 
 #modal-adj,
-#modal-replace-card {
+#modal-replace-card,
+#modal-share-login {
   z-index: 65;
 }
 
@@ -1192,39 +1289,54 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   margin: 4px 0;
 }
 
+/* ==================== SVG FILTER DEFS (iOS SAFARI SAFE) ==================== */
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* ==================== LIGHTBOX ==================== */
+.lb-sheet-body {
+  gap: 14px;
+}
+
 .lb-compare {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 10px;
-  align-items: start;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 4px 0 2px;
+}
+
+.lb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 138px;
+  max-width: calc(50% - 8px);
+  min-width: 0;
 }
 
 .lb-frame {
   position: relative;
+  width: 138px;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
   border-radius: 14px;
   overflow: hidden;
-  background: #0F172A;
-  aspect-ratio: 4 / 3;
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  display: grid;
+  place-items: center;
 }
 
 .lb-frame-ref {
-  aspect-ratio: 1 / 1;
-  background: var(--surface-subtle);
-}
-
-.lb-tag {
-  position: absolute;
-  top: 7px;
-  left: 7px;
-  z-index: 2;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
-  color: #FFFFFF;
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--surface-hover);
 }
 
 .lb-photo,
@@ -1232,24 +1344,116 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+
+.lb-photo {
+  filter: url(#mcc5b-sharpen) contrast(1.05);
 }
 
 .lb-photo:not([src]),
 .lb-avatar:not([src]),
 .lb-photo[src=""],
 .lb-avatar[src=""] {
-  opacity: 0;
+  display: none;
+}
+
+.lb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.lb-empty-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--text-faint);
+  opacity: 0.85;
+}
+
+.lb-frame.has-img .lb-empty {
+  display: none;
+}
+
+.lb-caption {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
 }
 
 .lb-meta {
   background: var(--surface-hover);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 12px;
+  border-radius: 14px;
+  padding: 12px 14px;
   font-size: 13.5px;
   color: var(--text-secondary);
   line-height: 1.5;
   overflow-wrap: break-word;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lb-meta-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lb-meta-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.lb-meta-uid {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+
+.lb-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.lb-meta-label {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.lb-meta-val {
+  color: var(--text);
+  font-weight: 600;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.lb-meta-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-style: italic;
+  padding-top: 2px;
 }
 
 /* ==================== PAYSLIP BANK-STATEMENT CARD ==================== */
@@ -1565,6 +1769,64 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   word-break: break-all;
   user-select: all;
   -webkit-user-select: all;
+}
+
+/* ==================== SHARE QUICK-LOGIN QR ==================== */
+.share-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 14px;
+  border-radius: 16px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.share-qr-svg {
+  width: 220px;
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #FFFFFF;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.share-qr-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  shape-rendering: crispEdges;
+}
+
+.share-qr-caption {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.share-hint-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  border: 1px solid rgba(180, 83, 9, 0.16);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.share-hint-box .icon {
+  flex-shrink: 0;
 }
 
 /* ==================== TOAST ==================== */

@@ -15,9 +15,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=201">
+  <link rel="stylesheet" href="style.css?v=202">
 </head>
 <body>
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="mcc5b-sharpen" color-interpolation-filters="sRGB">
+        <feConvolveMatrix order="3" kernelMatrix="0 -0.35 0 -0.35 2.4 -0.35 0 -0.35 0" divisor="1" preserveAlpha="true"></feConvolveMatrix>
+      </filter>
+    </defs>
+  </svg>
   <div class="app-frame">
 
     <!-- ==================== AUTH / LOCK SCREEN ==================== -->
@@ -363,15 +370,33 @@
           <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
-      <div class="sheet-body form-stack">
+      <div class="sheet-body form-stack lb-sheet-body">
         <div class="lb-compare">
-          <div class="lb-frame">
-            <span class="lb-tag">Ảnh chấm công</span>
-            <img id="lb-photo" class="lb-photo" alt="Ảnh lượt chấm công">
+          <div class="lb-tile">
+            <div id="lb-photo-frame" class="lb-frame">
+              <img id="lb-photo" class="lb-photo" alt="Ảnh lượt chấm công">
+              <div id="lb-photo-empty" class="lb-empty" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="icon lb-empty-icon">
+                  <path d="M4 7h4l2-2h4l2 2h4v12H4z"></path>
+                  <circle cx="12" cy="13" r="3.2"></circle>
+                </svg>
+                <span data-lb-photo-empty-text>Chưa có ảnh</span>
+              </div>
+            </div>
+            <span class="lb-caption">Ảnh chấm công</span>
           </div>
-          <div class="lb-frame lb-frame-ref">
-            <span class="lb-tag">Ảnh gốc</span>
-            <img id="lb-avatar" class="lb-avatar" alt="Ảnh mẫu nhân viên">
+          <div class="lb-tile">
+            <div id="lb-avatar-frame" class="lb-frame lb-frame-ref">
+              <img id="lb-avatar" class="lb-avatar" alt="Ảnh mẫu nhân viên">
+              <div id="lb-avatar-empty" class="lb-empty" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="icon lb-empty-icon">
+                  <circle cx="12" cy="8.5" r="3.5"></circle>
+                  <path d="M5 19.5c.8-3.4 3.4-5.5 7-5.5s6.2 2.1 7 5.5"></path>
+                </svg>
+                <span>Chưa có ảnh gốc</span>
+              </div>
+            </div>
+            <span class="lb-caption">Ảnh gốc</span>
           </div>
         </div>
         <div id="lb-meta" class="lb-meta"></div>
@@ -752,6 +777,19 @@
         <div class="sheet-divider"></div>
         <div class="section-mini-title">Bảo mật</div>
 
+        <button id="btn-open-share-login" type="button" class="btn btn-secondary btn-block">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M19 14h2v2"></path>
+            <path d="M14 19h2v2"></path>
+            <path d="M19 19h2v2"></path>
+          </svg>
+          <span>Đăng nhập thiết bị khác</span>
+        </button>
+
         <button id="btn-rotate-key" type="button" class="btn btn-secondary btn-block">
           <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
             <circle cx="8" cy="15" r="4"></circle>
@@ -781,11 +819,45 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: ĐĂNG NHẬP THIẾT BỊ KHÁC ==================== -->
+    <div id="modal-share-login" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-share-login-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-share-login-title" class="sheet-title">Đăng nhập thiết bị khác</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <p class="sheet-desc">Mở camera điện thoại hoặc iPad khác quét mã QR bên dưới để vào thẳng ứng dụng.</p>
+        <div class="share-qr-card">
+          <div id="share-qr-svg" class="share-qr-svg" role="img" aria-label="Mã QR đăng nhập nhanh"></div>
+          <div id="share-qr-caption" class="share-qr-caption"></div>
+        </div>
+        <div class="share-hint-box">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="10" rx="2.5"></rect>
+            <path d="M8 10V7.5a4 4 0 0 1 8 0V10"></path>
+          </svg>
+          <span>Chỉ gửi qua Cloud của tôi hoặc thiết bị cá nhân</span>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button id="btn-copy-login-link" type="button" class="btn btn-primary btn-block">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Chép link đăng nhập nhanh</span>
+        </button>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast-box" class="toast-box" aria-live="polite" aria-atomic="true"></div>
 
   </div>
 
-  <script src="app.js?v=201" defer></script>
+  <script src="app.js?v=202" defer></script>
 </body>
 </html>
