@@ -1,0 +1,2784 @@
+/* ============================================================
+   5B Cham Cong — V2-Lite Frontend Logic (Pure ES6, zero deps)
+   Connects docs/index.html to firmware/apps_script/Code.gs
+   ============================================================ */
+"use strict";
+
+(function () {
+  // ==================== CONSTANTS ====================
+  const TZ = "Asia/Ho_Chi_Minh";
+  const API_TIMEOUT_MS = 15000;
+  const LOG_PAGE_SIZE = 30;
+  const EXP_PAGE_LIMIT = 50;
+  const MAX_AVATAR_B64_LEN = 45000;
+
+  const LS = {
+    URL: "mcc5b_exec_url",
+    KEY: "mcc5b_admin_key",
+    PENDING_KEY: "mcc5b_pending_admin_key",
+    CACHE_DASH: "mcc5b_cache_dashboard",
+    CACHE_LOGS: "mcc5b_cache_logs",
+    CACHE_PAYROLL: "mcc5b_cache_payroll",
+    CACHE_EXPENSES: "mcc5b_cache_expenses"
+  };
+
+  const ALL_LS_KEYS = [
+    LS.URL,
+    LS.KEY,
+    LS.PENDING_KEY,
+    LS.CACHE_DASH,
+    LS.CACHE_LOGS,
+    LS.CACHE_PAYROLL,
+    LS.CACHE_EXPENSES
+  ];
+
+  // Popular Vietnamese banks for VietQR (NAPAS BIN codes)
+  const VN_BANKS = [
+    { bin: "970436", name: "Vietcombank (VCB)" },
+    { bin: "970415", name: "VietinBank (CTG)" },
+    { bin: "970418", name: "BIDV" },
+    { bin: "970405", name: "Agribank" },
+    { bin: "970407", name: "Techcombank (TCB)" },
+    { bin: "970422", name: "MB Bank (MB)" },
+    { bin: "970416", name: "ACB" },
+    { bin: "970432", name: "VPBank" },
+    { bin: "970423", name: "TPBank" },
+    { bin: "970403", name: "Sacombank" },
+    { bin: "970437", name: "HDBank" },
+    { bin: "970441", name: "VIB" },
+    { bin: "970443", name: "SHB" },
+    { bin: "970431", name: "Eximbank" },
+    { bin: "970426", name: "MSB" },
+    { bin: "970448", name: "OCB" },
+    { bin: "970440", name: "SeABank" },
+    { bin: "970449", name: "LPBank" },
+    { bin: "970428", name: "Nam A Bank" },
+    { bin: "970412", name: "PVcomBank" },
+    { bin: "546034", name: "Cake by VPBank" },
+    { bin: "963388", name: "Timo by BVBank" }
+  ];
+
+  const BANK_NAME_BY_BIN = {};
+  for (let i = 0; i < VN_BANKS.length; i++) {
+    BANK_NAME_BY_BIN[VN_BANKS[i].bin] = VN_BANKS[i].name;
+  }
+
+  // Inline Material-style SVG icons (zero emoji)
+  const SVG = {
+    check: '<svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true"><path d="m5 13 4 4L19 7"></path></svg>',
+    clock: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+    card: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M3 10h18"></path></svg>',
+    alert: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path></svg>',
+    camera: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><path d="M4 7h4l2-2h4l2 2h4v12H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>',
+    user: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"></circle><path d="M5 19.5c.8-3.4 3.4-5.5 7-5.5s6.2 2.1 7 5.5"></path></svg>',
+    chev: '<svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>'
+  };
+
+  // ==================== STATE ====================
+  const state = {
+    url: "",
+    key: "",
+    activeTab: "today",
+    payrollMode: "payroll",
+    logFilter: "all",
+    logStaffUid: "",
+    dashboard: null,
+    logs: [],
+    logsOffset: 0,
+    logsHasMore: false,
+    logsTotal: 0,
+    logsLoadedOnce: false,
+    payroll: null,
+    payrollLoadedOnce: false,
+    expenses: null,
+    expensesLoadedOnce: false,
+    imgCache: {},
+    avatarCache: {},
+    modalStack: [],
+    lightboxEventId: "",
+    payslipUid: "",
+    editingStaffUid: "",
+    pendingAvatarB64: null,
+    isRotatingKey: false,
+    lastRotatedKey: "",
+    busy: new Set(),
+    reqIds: {
+      manual: "",
+      adj: "",
+      expense: ""
+    }
+  };
+
+  // ==================== DOM HELPERS ====================
+  const $ = function (id) {
+    return document.getElementById(id);
+  };
+
+  function escHtml(val) {
+    return String(val === undefined || val === null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function safeImageUri(uri) {
+    const s = String(uri || "").trim();
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(s)) {
+      return s;
+    }
+    return "";
+  }
+
+  function isValidHttpUrl(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return false;
+    try {
+      const u = new URL(s);
+      return u.protocol === "https:" || u.protocol === "http:";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function cleanServerText(str) {
+    return String(str === undefined || str === null ? "" : str)
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, "")
+      .replace(/\u25CF/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function initialsOf(name, uid) {
+    const cleaned = String(name || "").trim();
+    if (!cleaned) return String(uid || "NV").slice(0, 2).toUpperCase();
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return cleaned.slice(0, 2).toUpperCase();
+  }
+
+  function formatVnd(amount) {
+    const n = Math.round(Number(amount) || 0);
+    return n.toLocaleString("vi-VN") + " \u0111";
+  }
+
+  function formatSignedVnd(amount) {
+    const n = Math.round(Number(amount) || 0);
+    if (n > 0) return "+" + formatVnd(n);
+    return formatVnd(n);
+  }
+
+  function formatHours(hours) {
+    const n = Number(hours) || 0;
+    return n.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "h";
+  }
+
+  // ==================== GMT+7 DATE / TIME HELPERS ====================
+  function getTodayYmdGmt7() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+  }
+
+  function formatYmdGmt7(isoStr) {
+    if (!isoStr) return "";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(d);
+  }
+
+  function getPartsGmt7(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
+    if (isNaN(d.getTime())) return null;
+    const fmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: TZ,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+    const parts = fmt.formatToParts(d);
+    const map = {};
+    for (let i = 0; i < parts.length; i++) {
+      map[parts[i].type] = parts[i].value;
+    }
+    if (map.hour === "24") map.hour = "00";
+    return map;
+  }
+
+  function nowDatetimeLocalGmt7() {
+    const p = getPartsGmt7(new Date());
+    if (!p) return "";
+    return p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute;
+  }
+
+  function datetimeLocalToIsoGmt7(val) {
+    const s = String(val || "").trim();
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::(\d{2}))?$/.exec(s);
+    if (!m) return "";
+    const sec = m[3] || "00";
+    return m[1] + "T" + m[2] + ":" + sec + "+07:00";
+  }
+
+  function formatDisplayDateTime(isoStr) {
+    if (!isoStr) return "--";
+    const p = getPartsGmt7(isoStr);
+    if (!p) return String(isoStr);
+    return p.day + "/" + p.month + " " + p.hour + ":" + p.minute;
+  }
+
+  function formatDisplayDate(ymdStr) {
+    const s = String(ymdStr || "").trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (!m) return s || "--";
+    return m[3] + "/" + m[2] + "/" + m[1];
+  }
+
+  function formatRelativeSync(isoStr) {
+    if (!isoStr) return "Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u \u0111\u1ed3ng b\u1ed9";
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return "Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u \u0111\u1ed3ng b\u1ed9";
+    const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (diffMin < 1) return "\u0110\u1ed3ng b\u1ed9 v\u1eeba xong";
+    if (diffMin < 60) return "\u0110\u1ed3ng b\u1ed9 " + diffMin + " ph\u00fat tr\u01b0\u1edbc";
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return "\u0110\u1ed3ng b\u1ed9 " + diffHr + " gi\u1edd tr\u01b0\u1edbc";
+    return "\u0110\u1ed3ng b\u1ed9 l\u00fac " + formatDisplayDateTime(isoStr);
+  }
+
+  // ==================== ID / KEY GENERATORS ====================
+  function genReqId(prefix) {
+    const p = prefix || "req";
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return p + "-" + window.crypto.randomUUID();
+    }
+    return p + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function genStrongKeyHex(byteLen) {
+    const len = byteLen || 16; // 16 bytes => 32 hex chars
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const buf = new Uint8Array(len);
+      window.crypto.getRandomValues(buf);
+      let out = "";
+      for (let i = 0; i < buf.length; i++) {
+        out += buf[i].toString(16).padStart(2, "0");
+      }
+      return out;
+    }
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID().replace(/-/g, "").toLowerCase();
+    }
+    let fallback = "";
+    while (fallback.length < len * 2) {
+      fallback += Math.random().toString(16).slice(2);
+    }
+    return fallback.slice(0, len * 2);
+  }
+
+  // ==================== TOAST ====================
+  function showToast(msg, kind) {
+    const box = $("toast-box");
+    if (!box) return;
+    const el = document.createElement("div");
+    el.className = "toast" + (kind === "ok" ? " is-ok" : (kind === "err" ? " is-error" : ""));
+    el.textContent = String(msg || "");
+    box.appendChild(el);
+    while (box.children.length > 3) {
+      box.removeChild(box.firstChild);
+    }
+    window.setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  // ==================== LOCALSTORAGE (METADATA ONLY) ====================
+  function saveJsonCache(lsKey, obj) {
+    try {
+      localStorage.setItem(lsKey, JSON.stringify(obj));
+    } catch (e) {
+      // Ignore quota errors gracefully
+    }
+  }
+
+  function readJsonCache(lsKey) {
+    try {
+      const raw = localStorage.getItem(lsKey);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function stripDashboardForCache(d) {
+    if (!d) return null;
+    return {
+      storeName: d.storeName || "",
+      periodStart: d.periodStart || "",
+      periodEnd: d.periodEnd || "",
+      lastSyncIso: d.lastSyncIso || "",
+      deviceOffline24h: Boolean(d.deviceOffline24h),
+      deviceId: d.deviceId || "",
+      inShift: (d.inShift || []).map(function (x) {
+        return { uid: x.uid, name: x.name, time: x.time, avatar: "" };
+      }),
+      missingOut: (d.missingOut || []).map(function (x) {
+        return { eventId: x.eventId, uid: x.uid, name: x.name, time: x.time };
+      }),
+      pendingPhotos: (d.pendingPhotos || []).map(function (x) {
+        return { eventId: x.eventId, uid: x.uid, name: x.name, time: x.time, flag: x.flag, img: "" };
+      }),
+      unnamedCards: (d.unnamedCards || []).map(function (x) {
+        return { uid: x.uid, lastTime: x.lastTime };
+      }),
+      todayStats: d.todayStats || { swipes: 0, lateCount: 0 },
+      staffList: (d.staffList || []).map(function (x) {
+        return { uid: x.uid, name: x.name };
+      }),
+      settings: d.settings || null
+    };
+  }
+
+  function stripLogsForCache(items, totalRows, hasMore) {
+    return {
+      totalRows: totalRows || 0,
+      hasMore: Boolean(hasMore),
+      items: (items || []).slice(0, 60).map(function (x) {
+        return {
+          eventId: x.eventId,
+          uid: x.uid,
+          name: x.name,
+          tsIso: x.tsIso,
+          type: x.type,
+          status: x.status,
+          lateMin: x.lateMin,
+          hours: x.hours,
+          flag: x.flag,
+          approved: Boolean(x.approved),
+          hasImg: Boolean(x.hasImg),
+          img: "",
+          avatar: ""
+        };
+      })
+    };
+  }
+
+  function stripPayrollForCache(p) {
+    if (!p) return null;
+    return {
+      periodKey: p.periodKey || "",
+      periodLabel: p.periodLabel || "",
+      totalPayroll: p.totalPayroll || 0,
+      paidCount: p.paidCount || 0,
+      staffCount: p.staffCount || 0,
+      items: (p.items || []).map(function (x) {
+        return Object.assign({}, x, { avatar: "" });
+      })
+    };
+  }
+
+  function saveAuth(url, key) {
+    state.url = url;
+    state.key = key;
+    try {
+      localStorage.setItem(LS.URL, url);
+      localStorage.setItem(LS.KEY, key);
+    } catch (e) {}
+  }
+
+  function clearAllStorage() {
+    for (let i = 0; i < ALL_LS_KEYS.length; i++) {
+      try {
+        localStorage.removeItem(ALL_LS_KEYS[i]);
+      } catch (e) {}
+    }
+  }
+
+  // ==================== MEDIA IN-MEMORY CACHE ====================
+  function rememberAvatar(uid, uri) {
+    const u = String(uid || "").trim().toUpperCase();
+    const safe = safeImageUri(uri);
+    if (u && safe) state.avatarCache[u] = safe;
+  }
+
+  function rememberImg(eventId, uri) {
+    const id = String(eventId || "").trim();
+    const safe = safeImageUri(uri);
+    if (id && safe) state.imgCache[id] = safe;
+  }
+
+  function getAvatarUri(uid, inlineUri) {
+    const safe = safeImageUri(inlineUri);
+    if (safe) {
+      rememberAvatar(uid, safe);
+      return safe;
+    }
+    return state.avatarCache[String(uid || "").trim().toUpperCase()] || "";
+  }
+
+  function getImgUri(eventId, inlineUri) {
+    const safe = safeImageUri(inlineUri);
+    if (safe) {
+      rememberImg(eventId, safe);
+      return safe;
+    }
+    return state.imgCache[String(eventId || "").trim()] || "";
+  }
+
+  // ==================== API CLIENT ====================
+  function friendlyApiMessage(code, serverMessage) {
+    if (code === "UNAUTHORIZED") {
+      return "M\u00e3 kh\u00f3a qu\u1ea3n l\u00fd kh\u00f4ng \u0111\u00fang ho\u1eb7c \u0111\u00e3 b\u1ecb \u0111\u1ed5i.";
+    }
+    if (code === "LOCK_TIMEOUT") {
+      return "H\u1ec7 th\u1ed1ng \u0111ang b\u1eadn x\u1eed l\u00fd l\u01b0\u1ee3t qu\u1eb9t. Vui l\u00f2ng th\u1eed l\u1ea1i sau v\u00e0i gi\u00e2y.";
+    }
+    if (serverMessage) return String(serverMessage);
+    if (code === "INVALID_INPUT") return "D\u1eef li\u1ec7u nh\u1eadp v\u00e0o ch\u01b0a h\u1ee3p l\u1ec7.";
+    if (code === "NOT_FOUND") return "Kh\u00f4ng t\u00ecm th\u1ea5y d\u1eef li\u1ec7u c\u1ea7n thao t\u00e1c.";
+    if (code === "INTERNAL_ERROR") return "L\u1ed7i m\u00e1y ch\u1ee7 Apps Script. Vui l\u00f2ng th\u1eed l\u1ea1i.";
+    return "Kh\u00f4ng th\u1ec3 ho\u00e0n t\u1ea5t y\u00eau c\u1ea7u. Vui l\u00f2ng th\u1eed l\u1ea1i.";
+  }
+
+  async function callApi(rpc, params, opts) {
+    const options = opts || {};
+    const targetUrl = String(options.url !== undefined ? options.url : state.url).trim();
+    const targetKey = String(options.key !== undefined ? options.key : state.key).trim();
+
+    if (!isValidHttpUrl(targetUrl) || !targetKey) {
+      return {
+        ok: false,
+        code: "UNAUTHORIZED",
+        message: "Thi\u1ebfu \u0111\u01b0\u1eddng d\u1eabn k\u1ebft n\u1ed1i ho\u1eb7c m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd."
+      };
+    }
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return {
+        ok: false,
+        code: "OFFLINE",
+        message: "Kh\u00f4ng c\u00f3 k\u1ebft n\u1ed1i m\u1ea1ng. Vui l\u00f2ng ki\u1ec3m tra Wi-Fi ho\u1eb7c 4G."
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(function () {
+      controller.abort();
+    }, options.timeoutMs || API_TIMEOUT_MS);
+
+    const payload = Object.assign({}, params || {}, {
+      rpc: rpc,
+      key: targetKey
+    });
+
+    try {
+      const resp = await fetch(targetUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        credentials: "omit",
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      window.clearTimeout(timer);
+
+      if (!resp.ok) {
+        return {
+          ok: false,
+          code: "HTTP_ERROR",
+          message: "M\u00e1y ch\u1ee7 tr\u1ea3 v\u1ec1 m\u00e3 l\u1ed7i HTTP " + resp.status + "."
+        };
+      }
+
+      let json;
+      try {
+        json = await resp.json();
+      } catch (parseErr) {
+        return {
+          ok: false,
+          code: "BAD_RESPONSE",
+          message: "Ph\u1ea3n h\u1ed3i t\u1eeb Apps Script kh\u00f4ng h\u1ee3p l\u1ec7. H\u00e3y ki\u1ec3m tra l\u1ea1i \u0111\u01b0\u1eddng d\u1eabn /exec v\u00e0 quy\u1ec1n truy c\u1eadp (Anyone)."
+        };
+      }
+
+      if (!json || typeof json !== "object") {
+        return {
+          ok: false,
+          code: "BAD_RESPONSE",
+          message: "D\u1eef li\u1ec7u tr\u1ea3 v\u1ec1 kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng."
+        };
+      }
+
+      if (json.ok) {
+        // Clear any stale pending key once active key succeeds (outside active rotation)
+        if (!options.overrideCreds && !state.isRotatingKey && !options.isRetry) {
+          try {
+            if (localStorage.getItem(LS.PENDING_KEY)) {
+              localStorage.removeItem(LS.PENDING_KEY);
+            }
+          } catch (e) {}
+        }
+        return json;
+      }
+
+      const code = String(json.code || "INTERNAL_ERROR");
+
+      // Two-phase key recovery: retry ONCE with pendingAdminKey on UNAUTHORIZED
+      if (code === "UNAUTHORIZED" && !options.overrideCreds && !options.isRetry) {
+        let pendingKey = "";
+        try {
+          pendingKey = String(localStorage.getItem(LS.PENDING_KEY) || "").trim();
+        } catch (e) {}
+        if (pendingKey && pendingKey !== targetKey) {
+          const retryRes = await callApi(rpc, params, {
+            url: targetUrl,
+            key: pendingKey,
+            isRetry: true,
+            timeoutMs: options.timeoutMs
+          });
+          if (retryRes.ok) {
+            saveAuth(targetUrl, pendingKey);
+            state.lastRotatedKey = pendingKey;
+            try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+            showToast("\u0110\u00e3 t\u1ef1 \u0111\u1ed9ng kh\u00f4i ph\u1ee5c b\u1eb1ng m\u00e3 kh\u00f3a m\u1edbi.", "ok");
+            return retryRes;
+          }
+          if (retryRes.code === "UNAUTHORIZED") {
+            try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+          }
+          return retryRes;
+        }
+      }
+
+      return {
+        ok: false,
+        code: code,
+        message: friendlyApiMessage(code, json.message)
+      };
+    } catch (err) {
+      window.clearTimeout(timer);
+      if (err && err.name === "AbortError") {
+        return {
+          ok: false,
+          code: "TIMEOUT",
+          message: "Qu\u00e1 th\u1eddi gian ch\u1edd (15 gi\u00e2y). Vui l\u00f2ng th\u1eed l\u1ea1i khi m\u1ea1ng \u1ed5n \u0111\u1ecbnh."
+        };
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return {
+          ok: false,
+          code: "OFFLINE",
+          message: "M\u1ea5t k\u1ebft n\u1ed1i Internet. Vui l\u00f2ng ki\u1ec3m tra Wi-Fi ho\u1eb7c 4G."
+        };
+      }
+      if (err instanceof TypeError) {
+        return {
+          ok: false,
+          code: "CORS_OR_NETWORK",
+          message: "Kh\u00f4ng g\u1ecdi \u0111\u01b0\u1ee3c Apps Script (l\u1ed7i m\u1ea1ng ho\u1eb7c CORS/quy\u1ec1n deploy). Ki\u1ec3m tra \u0111\u01b0\u1eddng d\u1eabn /exec v\u00e0 c\u00e0i \u0111\u1eb7t \"Who has access: Anyone\"."
+        };
+      }
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        message: "Kh\u00f4ng th\u1ec3 k\u1ebft n\u1ed1i t\u1edbi m\u00e1y ch\u1ee7. Vui l\u00f2ng th\u1eed l\u1ea1i."
+      };
+    }
+  }
+
+  // ==================== QR #cfg=... DECODER ====================
+  function decodeBase64Flexible(raw) {
+    let s = decodeURIComponent(String(raw || "").trim());
+    s = s.replace(/-/g, "+").replace(/_/g, "/").replace(/\s+/g, "");
+    const pad = s.length % 4;
+    if (pad === 2) s += "==";
+    else if (pad === 3) s += "=";
+    else if (pad === 1) throw new Error("invalid_base64_length");
+
+    const binary = window.atob(s);
+    if (typeof TextDecoder === "function") {
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return new TextDecoder("utf-8").decode(bytes);
+    }
+    return binary;
+  }
+
+  function extractAndStripCfgHash() {
+    const hash = String(window.location.hash || "");
+    if (!hash) return null;
+    const m = /(?:^#|&)cfg=([^&]+)/.exec(hash);
+    if (!m) return null;
+
+    // IMMEDIATELY strip #cfg=... from URL bar BEFORE any fetch
+    try {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    } catch (e) {}
+
+    try {
+      const decoded = decodeBase64Flexible(m[1]);
+      const sep = decoded.indexOf("|");
+      if (sep <= 0) return { error: "M\u00e3 QR kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng (thi\u1ebfu d\u1ea5u ph\u00e2n c\u00e1ch)." };
+      const url = decoded.slice(0, sep).trim();
+      const key = decoded.slice(sep + 1).trim();
+      if (!isValidHttpUrl(url)) {
+        return { error: "\u0110\u01b0\u1eddng d\u1eabn trong m\u00e3 QR kh\u00f4ng h\u1ee3p l\u1ec7." };
+      }
+      if (!key) {
+        return { error: "M\u00e3 kh\u00f3a trong m\u00e3 QR \u0111ang tr\u1ed1ng." };
+      }
+      return { url: url, key: key };
+    } catch (err) {
+      return { error: "Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c d\u1eef li\u1ec7u m\u00e3 QR. H\u00e3y qu\u00e9t l\u1ea1i ho\u1eb7c nh\u1eadp tay." };
+    }
+  }
+
+  // ==================== VIEW / AUTH SWITCHING ====================
+  function showAuthScreen(errMsg) {
+    const authView = $("view-auth");
+    const appShell = $("app-shell");
+    if (authView) authView.hidden = false;
+    if (appShell) appShell.hidden = true;
+    const errEl = $("auth-error");
+    if (errEl) errEl.textContent = errMsg || "";
+  }
+
+  function showAppShell() {
+    const authView = $("view-auth");
+    const appShell = $("app-shell");
+    if (authView) authView.hidden = true;
+    if (appShell) appShell.hidden = false;
+    const errEl = $("auth-error");
+    if (errEl) errEl.textContent = "";
+  }
+
+  function setAuthSubmitting(loading) {
+    const btn = $("btn-auth-submit");
+    if (!btn) return;
+    btn.disabled = loading;
+    const span = btn.querySelector("span");
+    if (span) span.textContent = loading ? "\u0110ang ki\u1ec3m tra..." : "K\u1ebft n\u1ed1i v\u00e0o qu\u00e1n";
+  }
+
+  async function validateAndConnect(url, key, isQrFlow) {
+    const cleanUrl = String(url || "").trim();
+    const cleanKey = String(key || "").trim();
+    if (!isValidHttpUrl(cleanUrl)) {
+      showAuthScreen("Vui l\u00f2ng nh\u1eadp \u0111\u01b0\u1eddng d\u1eabn Web App URL h\u1ee3p l\u1ec7 (https://.../exec).");
+      return false;
+    }
+    if (!cleanKey) {
+      showAuthScreen("Vui l\u00f2ng nh\u1eadp m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd.");
+      return false;
+    }
+
+    setAuthSubmitting(true);
+    $("auth-error").textContent = "";
+    const res = await callApi("appGetDashboard", {}, {
+      url: cleanUrl,
+      key: cleanKey,
+      overrideCreds: true
+    });
+    setAuthSubmitting(false);
+
+    if (!res.ok) {
+      const authUrlEl = $("auth-url");
+      if (authUrlEl && !authUrlEl.value) authUrlEl.value = cleanUrl;
+      showAuthScreen((isQrFlow ? "M\u00e3 QR kh\u00f4ng k\u1ebft n\u1ed1i \u0111\u01b0\u1ee3c: " : "") + res.message);
+      return false;
+    }
+
+    // Only persist after appGetDashboard verifies credentials
+    saveAuth(cleanUrl, cleanKey);
+    try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+
+    applyDashboardData(res.data);
+    showAppShell();
+    if (isQrFlow) {
+      showToast("\u0110\u00e3 k\u1ebft n\u1ed1i v\u00e0o qu\u00e1n " + (res.data.storeName || ""), "ok");
+    }
+
+    // Background load remaining tabs
+    Promise.all([
+      loadLogs(true, true),
+      loadPayroll(true),
+      loadExpenses(true)
+    ]);
+    return true;
+  }
+
+  // ==================== MODAL STACK MANAGER ====================
+  function syncModalBodyLock() {
+    const backdrop = $("modal-backdrop");
+    const hasOpen = state.modalStack.length > 0;
+    if (backdrop) backdrop.hidden = !hasOpen;
+    document.body.classList.toggle("has-modal", hasOpen);
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (!el) return;
+    const idx = state.modalStack.indexOf(id);
+    if (idx !== -1) state.modalStack.splice(idx, 1);
+    state.modalStack.push(id);
+    el.hidden = false;
+    syncModalBodyLock();
+  }
+
+  function closeModal(id) {
+    const targetId = id || state.modalStack[state.modalStack.length - 1];
+    if (!targetId) return;
+    const el = $(targetId);
+    if (el) el.hidden = true;
+    const idx = state.modalStack.indexOf(targetId);
+    if (idx !== -1) state.modalStack.splice(idx, 1);
+    syncModalBodyLock();
+
+    if (targetId === "modal-lightbox") {
+      state.lightboxEventId = "";
+    } else if (targetId === "modal-payslip") {
+      state.payslipUid = "";
+    } else if (targetId === "modal-staff") {
+      state.editingStaffUid = "";
+      state.pendingAvatarB64 = null;
+    }
+  }
+
+  function closeAllModals() {
+    const all = state.modalStack.slice();
+    for (let i = 0; i < all.length; i++) {
+      const el = $(all[i]);
+      if (el) el.hidden = true;
+    }
+    state.modalStack = [];
+    state.lightboxEventId = "";
+    state.payslipUid = "";
+    state.editingStaffUid = "";
+    state.pendingAvatarB64 = null;
+    syncModalBodyLock();
+  }
+
+  // ==================== STAFF LOOKUP HELPERS ====================
+  function getMergedStaffList() {
+    const map = {};
+    const order = [];
+    const push = function (uid, name) {
+      const u = String(uid || "").trim().toUpperCase();
+      if (!u) return;
+      const n = String(name || "").trim() || ("NV " + u);
+      if (!map[u]) {
+        map[u] = n;
+        order.push(u);
+      } else if (n && n.toUpperCase() !== ("NV " + u)) {
+        map[u] = n;
+      }
+    };
+    if (state.dashboard && Array.isArray(state.dashboard.staffList)) {
+      for (let i = 0; i < state.dashboard.staffList.length; i++) {
+        push(state.dashboard.staffList[i].uid, state.dashboard.staffList[i].name);
+      }
+    }
+    if (state.payroll && Array.isArray(state.payroll.items)) {
+      for (let i = 0; i < state.payroll.items.length; i++) {
+        push(state.payroll.items[i].uid, state.payroll.items[i].name);
+      }
+    }
+    return order.map(function (u) {
+      return { uid: u, name: map[u] };
+    });
+  }
+
+  function getStaffName(uid) {
+    const u = String(uid || "").trim().toUpperCase();
+    if (!u) return "";
+    const list = getMergedStaffList();
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].uid === u) return list[i].name;
+    }
+    return u;
+  }
+
+  function populateStaffSelects() {
+    const list = getMergedStaffList();
+
+    // Tab 2 filter select
+    const filterSel = $("log-staff-filter");
+    if (filterSel) {
+      const prev = state.logStaffUid || filterSel.value || "";
+      let html = '<option value="">T\u1ea5t c\u1ea3 nh\u00e2n vi\u00ean</option>';
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        html += '<option value="' + escHtml(s.uid) + '">' + escHtml(s.name + " (" + s.uid + ")") + "</option>";
+      }
+      filterSel.innerHTML = html;
+      filterSel.value = prev;
+      if (filterSel.value !== prev) {
+        filterSel.value = "";
+        state.logStaffUid = "";
+      }
+    }
+
+    // Manual checkin select
+    const manSel = $("man-uid");
+    if (manSel) {
+      const prevMan = manSel.value || "";
+      if (list.length === 0) {
+        manSel.innerHTML = '<option value="">Ch\u01b0a c\u00f3 nh\u00e2n vi\u00ean</option>';
+      } else {
+        let htmlMan = "";
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          htmlMan += '<option value="' + escHtml(s.uid) + '">' + escHtml(s.name + " (" + s.uid + ")") + "</option>";
+        }
+        manSel.innerHTML = htmlMan;
+        if (prevMan) manSel.value = prevMan;
+      }
+    }
+  }
+
+  function populateBankSelect() {
+    const sel = $("stf-bank-bin");
+    if (!sel) return;
+    let html = '<option value="">-- Ch\u1ecdn ng\u00e2n h\u00e0ng --</option>';
+    for (let i = 0; i < VN_BANKS.length; i++) {
+      const b = VN_BANKS[i];
+      html += '<option value="' + escHtml(b.bin) + '">' + escHtml(b.name + " - " + b.bin) + "</option>";
+    }
+    sel.innerHTML = html;
+  }
+
+  // ==================== STATUS PILL HELPER ====================
+  function statusPillInfo(rawStatus, rawFlag, approved) {
+    const clean = cleanServerText(rawStatus);
+    const hasUnapprovedFlag = Boolean(rawFlag && !approved);
+    if (hasUnapprovedFlag) {
+      return { cls: "pill-violet", text: cleanServerText(rawFlag) || "C\u1ea7n ki\u1ec3m tra m\u1eb7t" };
+    }
+    if (clean.indexOf("Tr\u1ec5") !== -1) {
+      return { cls: "pill-danger", text: clean };
+    }
+    if (clean.indexOf("Thi\u1ebfu") !== -1) {
+      return { cls: "pill-warn", text: clean };
+    }
+    if (clean.indexOf("\u0110ang l\u00e0m") !== -1) {
+      return { cls: "pill-blue", text: clean };
+    }
+    if (clean.indexOf("\u0110\u00fang gi\u1edd") !== -1) {
+      return { cls: "pill-ok", text: clean };
+    }
+    if (clean.indexOf("\u0110\u00e3 tan ca") !== -1) {
+      return { cls: "pill-neutral", text: clean };
+    }
+    return { cls: "pill-neutral", text: clean || "--" };
+  }
+
+  // ==================== HEADER & TAB 1: DASHBOARD ====================
+  function applyDashboardData(d) {
+    if (!d || typeof d !== "object") return;
+    state.dashboard = d;
+
+    if (Array.isArray(d.inShift)) {
+      for (let i = 0; i < d.inShift.length; i++) {
+        rememberAvatar(d.inShift[i].uid, d.inShift[i].avatar);
+      }
+    }
+    if (Array.isArray(d.pendingPhotos)) {
+      for (let i = 0; i < d.pendingPhotos.length; i++) {
+        rememberImg(d.pendingPhotos[i].eventId, d.pendingPhotos[i].img);
+      }
+    }
+
+    saveJsonCache(LS.CACHE_DASH, stripDashboardForCache(d));
+    populateStaffSelects();
+    renderHeader();
+    renderToday();
+  }
+
+  function renderHeader() {
+    const d = state.dashboard;
+    const storeEl = $("hdr-store-name");
+    const syncEl = $("hdr-sync-text");
+    const dotEl = $("hdr-status-dot");
+    const bannerEl = $("banner-offline-24h");
+
+    if (!d) {
+      if (storeEl) storeEl.textContent = "5B Ch\u1ea5m C\u00f4ng";
+      if (syncEl) syncEl.textContent = "\u0110ang \u0111\u1ed3ng b\u1ed9...";
+      return;
+    }
+
+    if (storeEl) storeEl.textContent = d.storeName || "Qu\u00e1n c\u1ee7a t\u00f4i";
+    if (syncEl) {
+      const onlinePart = d.deviceId && d.deviceId !== "Ch\u01b0a k\u1ebft n\u1ed1i"
+        ? d.deviceId + " \u2022 "
+        : "";
+      syncEl.textContent = onlinePart + formatRelativeSync(d.lastSyncIso);
+    }
+
+    const offline24 = Boolean(d.deviceOffline24h);
+    const isNetOff = typeof navigator !== "undefined" && navigator.onLine === false;
+    if (dotEl) {
+      dotEl.classList.toggle("is-offline", isNetOff);
+      dotEl.classList.toggle("is-warn", !isNetOff && offline24);
+    }
+    if (bannerEl) {
+      bannerEl.hidden = !offline24;
+    }
+  }
+
+  function renderToday() {
+    const d = state.dashboard;
+    if (!d) return;
+
+    const swipesEl = $("today-stats-swipes");
+    const lateEl = $("today-stats-late");
+    const stats = d.todayStats || { swipes: 0, lateCount: 0 };
+    if (swipesEl) swipesEl.textContent = String(stats.swipes || 0);
+    if (lateEl) lateEl.textContent = String(stats.lateCount || 0);
+
+    // Alerts list: unnamedCards, missingOut, pendingPhotos
+    const alertsEl = $("today-alerts");
+    if (alertsEl) {
+      let html = "";
+
+      const unnamed = Array.isArray(d.unnamedCards) ? d.unnamedCards : [];
+      for (let i = 0; i < unnamed.length; i++) {
+        const c = unnamed[i];
+        html += '<div class="item-card is-clickable" data-action="name-card" data-uid="' + escHtml(c.uid) + '">' +
+          '<div class="avatar-circle">' + SVG.card + "</div>" +
+          '<div class="item-body">' +
+            '<div class="item-title">Th\u1ebb m\u1edbi ch\u01b0a \u0111\u1eb7t t\u00ean</div>' +
+            '<div class="item-sub tabular">' + escHtml(c.uid + (c.lastTime ? " \u2022 " + c.lastTime : "")) + "</div>" +
+          "</div>" +
+          '<span class="btn btn-secondary btn-xs">\u0110\u1eb7t t\u00ean</span>' +
+        "</div>";
+      }
+
+      const missing = Array.isArray(d.missingOut) ? d.missingOut : [];
+      for (let i = 0; i < missing.length; i++) {
+        const m = missing[i];
+        html += '<div class="item-card">' +
+          '<div class="stat-icon stat-icon-amber">' + SVG.alert + "</div>" +
+          '<div class="item-body">' +
+            '<div class="item-title">' + escHtml(m.name || m.uid) + "</div>" +
+            '<div class="item-sub tabular">Qu\u00ean qu\u1eb9t Ra \u2022 ' + escHtml(m.time || "") + "</div>" +
+          "</div>" +
+          '<button type="button" class="btn btn-secondary btn-xs" data-action="manual-for" data-uid="' + escHtml(m.uid) + '">Ch\u1ea5m b\u00f9</button>' +
+        "</div>";
+      }
+
+      const photos = Array.isArray(d.pendingPhotos) ? d.pendingPhotos : [];
+      for (let i = 0; i < photos.length; i++) {
+        const p = photos[i];
+        const imgUri = getImgUri(p.eventId, p.img);
+        const flagClean = cleanServerText(p.flag) || "C\u1ea7n ki\u1ec3m tra m\u1eb7t";
+        const thumbHtml = imgUri
+          ? '<img class="thumb-img" src="' + escHtml(imgUri) + '" alt="\u1ea2nh c\u1ea7n ki\u1ec3m tra" data-action="open-lightbox" data-event-id="' + escHtml(p.eventId) + '">'
+          : '<button type="button" class="avatar-circle" data-action="open-lightbox" data-event-id="' + escHtml(p.eventId) + '" aria-label="Xem \u1ea3nh">' + SVG.camera + "</button>";
+
+        html += '<div class="item-card">' +
+          thumbHtml +
+          '<div class="item-body is-clickable" data-action="open-lightbox" data-event-id="' + escHtml(p.eventId) + '">' +
+            '<div class="item-title">' + escHtml(p.name || p.uid) + "</div>" +
+            '<div class="item-sub"><span class="pill pill-violet">' + escHtml(flagClean) + "</span> " + escHtml(p.time || "") + "</div>" +
+          "</div>" +
+          '<button type="button" class="btn btn-primary btn-xs" data-action="approve-photo" data-event-id="' + escHtml(p.eventId) + '">H\u1ee3p l\u1ec7</button>' +
+        "</div>";
+      }
+
+      alertsEl.innerHTML = html || '<div class="empty-card">Kh\u00f4ng c\u00f3 vi\u1ec7c c\u1ea7n x\u1eed l\u00fd</div>';
+    }
+
+    // In-shift staff list
+    const inShiftEl = $("today-in-shift");
+    if (inShiftEl) {
+      const list = Array.isArray(d.inShift) ? d.inShift : [];
+      if (list.length === 0) {
+        inShiftEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 nh\u00e2n vi\u00ean \u0111ang trong ca</div>';
+      } else {
+        let sHtml = "";
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
+          const avUri = getAvatarUri(item.uid, item.avatar);
+          const avHtml = avUri
+            ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(item.name) + '">'
+            : escHtml(initialsOf(item.name, item.uid));
+          sHtml += '<div class="item-card">' +
+            '<div class="avatar-circle">' + avHtml + "</div>" +
+            '<div class="item-body">' +
+              '<div class="item-title">' + escHtml(item.name || item.uid) + "</div>" +
+              '<div class="item-sub tabular">V\u00e0o ca l\u00fac ' + escHtml(item.time || "--") + "</div>" +
+            "</div>" +
+            '<span class="pill pill-ok">\u0110ang l\u00e0m</span>' +
+          "</div>";
+        }
+        inShiftEl.innerHTML = sHtml;
+      }
+    }
+  }
+
+  async function loadDashboard(silent) {
+    const res = await callApi("appGetDashboard", {});
+    if (!res.ok) {
+      if (!silent) showToast(res.message, "err");
+      if (res.code === "UNAUTHORIZED") {
+        showAuthScreen(res.message);
+      }
+      return false;
+    }
+    applyDashboardData(res.data);
+    return true;
+  }
+
+  // ==================== TAB 2: LOGS ====================
+  function mergeLogItems(existing, incoming) {
+    const map = {};
+    const out = [];
+    const push = function (item) {
+      const k = item.eventId || (item.uid + "_" + item.tsIso);
+      if (map[k] !== undefined) {
+        out[map[k]] = item;
+      } else {
+        map[k] = out.length;
+        out.push(item);
+      }
+    };
+    for (let i = 0; i < existing.length; i++) push(existing[i]);
+    for (let i = 0; i < incoming.length; i++) push(incoming[i]);
+    return out;
+  }
+
+  function applyLogsData(data, reset) {
+    const items = Array.isArray(data.items) ? data.items : [];
+    for (let i = 0; i < items.length; i++) {
+      rememberImg(items[i].eventId, items[i].img);
+      rememberAvatar(items[i].uid, items[i].avatar);
+    }
+    state.logs = reset ? items : mergeLogItems(state.logs, items);
+    state.logsOffset = state.logs.length;
+    state.logsTotal = Number(data.totalRows) || state.logs.length;
+    state.logsHasMore = Boolean(data.hasMore);
+    state.logsLoadedOnce = true;
+
+    saveJsonCache(LS.CACHE_LOGS, stripLogsForCache(state.logs, state.logsTotal, state.logsHasMore));
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const listEl = $("log-list");
+    const moreBtn = $("btn-load-more-logs");
+    if (!listEl) return;
+
+    const todayYmd = getTodayYmdGmt7();
+    const filter = state.logFilter;
+    const uidFilter = state.logStaffUid;
+
+    const filtered = state.logs.filter(function (item) {
+      if (uidFilter && String(item.uid || "").toUpperCase() !== uidFilter) return false;
+      if (filter === "today") {
+        return formatYmdGmt7(item.tsIso) === todayYmd;
+      }
+      if (filter === "alert") {
+        return Boolean(item.flag && !item.approved);
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      const msg = state.logs.length === 0
+        ? "Ch\u01b0a c\u00f3 l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0o"
+        : "Kh\u00f4ng c\u00f3 l\u01b0\u1ee3t ph\u00f9 h\u1ee3p b\u1ed9 l\u1ecdc";
+      listEl.innerHTML = '<div class="empty-card">' + escHtml(msg) + "</div>";
+    } else {
+      let html = "";
+      for (let i = 0; i < filtered.length; i++) {
+        const it = filtered[i];
+        const imgUri = getImgUri(it.eventId, it.img);
+        const avUri = getAvatarUri(it.uid, it.avatar);
+        const pill = statusPillInfo(it.status, it.flag, it.approved);
+        const typeText = it.type ? it.type : "--";
+        const timeText = formatDisplayDateTime(it.tsIso);
+        const hoursText = (it.type === "Ra" && Number(it.hours) > 0) ? (" \u2022 " + formatHours(it.hours)) : "";
+
+        let mediaHtml;
+        if (imgUri) {
+          mediaHtml = '<img class="thumb-img" src="' + escHtml(imgUri) + '" alt="\u1ea2nh ch\u1ea5m c\u00f4ng">';
+        } else if (avUri) {
+          mediaHtml = '<div class="avatar-circle"><img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '"></div>';
+        } else {
+          mediaHtml = '<div class="avatar-circle">' + (it.hasImg ? SVG.camera : escHtml(initialsOf(it.name, it.uid))) + "</div>";
+        }
+
+        html += '<div class="item-card is-clickable" data-action="open-lightbox" data-event-id="' + escHtml(it.eventId) + '">' +
+          mediaHtml +
+          '<div class="item-body">' +
+            '<div class="item-title">' + escHtml(it.name || it.uid) + "</div>" +
+            '<div class="item-sub tabular">' + escHtml(timeText + " \u2022 " + typeText + hoursText) + "</div>" +
+          "</div>" +
+          '<div class="item-end"><span class="pill ' + escHtml(pill.cls) + '">' + escHtml(pill.text) + "</span></div>" +
+        "</div>";
+      }
+      listEl.innerHTML = html;
+    }
+
+    if (moreBtn) {
+      moreBtn.hidden = !state.logsHasMore;
+    }
+  }
+
+  async function loadLogs(reset, silent) {
+    const offset = reset ? 0 : state.logsOffset;
+    const moreBtn = $("btn-load-more-logs");
+    if (!reset && moreBtn) {
+      moreBtn.disabled = true;
+      moreBtn.textContent = "\u0110ang t\u1ea3i...";
+    }
+    const res = await callApi("appGetLogs", { offset: offset, limit: LOG_PAGE_SIZE });
+    if (!reset && moreBtn) {
+      moreBtn.disabled = false;
+      moreBtn.textContent = "Xem th\u00eam nh\u1eadt k\u00fd c\u0169";
+    }
+    if (!res.ok) {
+      if (!silent) showToast(res.message, "err");
+      return false;
+    }
+    applyLogsData(res.data, reset);
+    return true;
+  }
+
+  // ==================== LIGHTBOX (LAZY IMAGE LOAD + APPROVE + DELETE) ====================
+  function findEventRecord(eventId) {
+    for (let i = 0; i < state.logs.length; i++) {
+      if (state.logs[i].eventId === eventId) {
+        return { source: "log", item: state.logs[i] };
+      }
+    }
+    if (state.dashboard && Array.isArray(state.dashboard.pendingPhotos)) {
+      for (let i = 0; i < state.dashboard.pendingPhotos.length; i++) {
+        if (state.dashboard.pendingPhotos[i].eventId === eventId) {
+          return { source: "pending", item: state.dashboard.pendingPhotos[i] };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function openLightbox(eventId) {
+    const id = String(eventId || "").trim();
+    if (!id) return;
+    const found = findEventRecord(id);
+    if (!found) {
+      showToast("Kh\u00f4ng t\u00ecm th\u1ea5y th\u00f4ng tin l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng.", "err");
+      return;
+    }
+    const rec = found.item;
+    state.lightboxEventId = id;
+
+    const photoEl = $("lb-photo");
+    const avEl = $("lb-avatar");
+    const metaEl = $("lb-meta");
+    const approveBtn = $("btn-lb-approve");
+    const deleteBtn = $("btn-lb-delete");
+
+    const avUri = getAvatarUri(rec.uid, rec.avatar);
+    if (avEl) {
+      if (avUri) avEl.setAttribute("src", avUri);
+      else avEl.removeAttribute("src");
+    }
+
+    const existingImg = getImgUri(id, rec.img);
+    if (photoEl) {
+      if (existingImg) photoEl.setAttribute("src", existingImg);
+      else photoEl.removeAttribute("src");
+    }
+
+    const hasFlag = Boolean(rec.flag && !rec.approved);
+    if (approveBtn) {
+      approveBtn.hidden = !hasFlag;
+      approveBtn.disabled = false;
+    }
+    if (deleteBtn) deleteBtn.disabled = false;
+
+    const timeText = rec.tsIso ? formatDisplayDateTime(rec.tsIso) : (rec.time || "--");
+    const statusText = rec.status ? cleanServerText(rec.status) : (hasFlag ? cleanServerText(rec.flag) : "--");
+    let metaHtml = "<strong>" + escHtml(rec.name || rec.uid) + "</strong> (" + escHtml(rec.uid) + ")<br>" +
+      "Th\u1eddi gian: <span class=\"tabular\">" + escHtml(timeText) + "</span>" +
+      (rec.type ? " \u2022 " + escHtml(rec.type) : "") + "<br>" +
+      "Tr\u1ea1ng th\u00e1i: " + escHtml(statusText);
+    if (rec.flag && !rec.approved) {
+      metaHtml += "<br>Ghi ch\u00fa \u1ea3nh: " + escHtml(cleanServerText(rec.flag));
+    }
+    if (!existingImg && rec.hasImg) {
+      metaHtml += "<br><em>\u0110ang t\u1ea3i \u1ea3nh g\u1ed1c...</em>";
+    } else if (!existingImg && !rec.hasImg && found.source === "log") {
+      metaHtml += "<br><em>L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.</em>";
+    }
+    if (metaEl) metaEl.innerHTML = metaHtml;
+
+    openModal("modal-lightbox");
+
+    // Lazy-load full image when hasImg && !img (or pending photo without inline img)
+    if (!existingImg && (rec.hasImg || found.source === "pending")) {
+      const res = await callApi("appGetImage", { eventId: id });
+      if (state.lightboxEventId !== id) return;
+      if (res.ok && res.data && res.data.img) {
+        const safe = safeImageUri(res.data.img);
+        if (safe) {
+          rememberImg(id, safe);
+          if (photoEl) photoEl.setAttribute("src", safe);
+          if (found.source === "log") rec.img = safe;
+        }
+      }
+      if (metaEl) {
+        const finalImg = getImgUri(id, "");
+        const noteLine = finalImg ? "" : "<br><em>\u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u tr\u00ean m\u00e1y ch\u1ee7.</em>";
+        metaEl.innerHTML = "<strong>" + escHtml(rec.name || rec.uid) + "</strong> (" + escHtml(rec.uid) + ")<br>" +
+          "Th\u1eddi gian: <span class=\"tabular\">" + escHtml(timeText) + "</span>" +
+          (rec.type ? " \u2022 " + escHtml(rec.type) : "") + "<br>" +
+          "Tr\u1ea1ng th\u00e1i: " + escHtml(statusText) +
+          (rec.flag && !rec.approved ? "<br>Ghi ch\u00fa \u1ea3nh: " + escHtml(cleanServerText(rec.flag)) : "") +
+          noteLine;
+      }
+    }
+  }
+
+  async function approvePhotoOptimistic(eventId) {
+    const id = String(eventId || "").trim();
+    if (!id || state.busy.has("approve_" + id)) return;
+    state.busy.add("approve_" + id);
+
+    // Snapshot for rollback
+    const prevPending = state.dashboard && Array.isArray(state.dashboard.pendingPhotos)
+      ? state.dashboard.pendingPhotos.slice()
+      : null;
+    let targetLog = null;
+    let prevLogSnap = null;
+    for (let i = 0; i < state.logs.length; i++) {
+      if (state.logs[i].eventId === id) {
+        targetLog = state.logs[i];
+        prevLogSnap = Object.assign({}, targetLog);
+        break;
+      }
+    }
+
+    // Optimistic update
+    if (state.dashboard && Array.isArray(state.dashboard.pendingPhotos)) {
+      state.dashboard.pendingPhotos = state.dashboard.pendingPhotos.filter(function (p) {
+        return p.eventId !== id;
+      });
+      renderToday();
+    }
+    if (targetLog) {
+      targetLog.flag = "";
+      targetLog.approved = true;
+      targetLog.status = "\u0110\u00fang gi\u1edd";
+      renderLogs();
+    }
+    if (state.lightboxEventId === id) {
+      closeModal("modal-lightbox");
+    }
+
+    const res = await callApi("appApprovePhoto", { eventId: id });
+    state.busy.delete("approve_" + id);
+
+    if (!res.ok) {
+      // Rollback
+      if (state.dashboard && prevPending) {
+        state.dashboard.pendingPhotos = prevPending;
+        renderToday();
+      }
+      if (targetLog && prevLogSnap) {
+        Object.assign(targetLog, prevLogSnap);
+        renderLogs();
+      }
+      showToast("Kh\u00f4ng duy\u1ec7t \u0111\u01b0\u1ee3c \u1ea3nh: " + res.message, "err");
+      return;
+    }
+
+    if (targetLog && res.data && res.data.status) {
+      targetLog.status = res.data.status;
+      renderLogs();
+    }
+    if (state.dashboard) saveJsonCache(LS.CACHE_DASH, stripDashboardForCache(state.dashboard));
+    if (state.logsLoadedOnce) saveJsonCache(LS.CACHE_LOGS, stripLogsForCache(state.logs, state.logsTotal, state.logsHasMore));
+    showToast("\u0110\u00e3 x\u00e1c nh\u1eadn \u1ea3nh h\u1ee3p l\u1ec7.", "ok");
+  }
+
+  async function deleteLogFromLightbox() {
+    const id = state.lightboxEventId;
+    if (!id || state.busy.has("del_log_" + id)) return;
+    if (!window.confirm("X\u00f3a l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0y? H\u1ec7 th\u1ed1ng s\u1ebd t\u1ef1 gh\u00e9p l\u1ea1i c\u00e1c ca li\u00ean quan.")) {
+      return;
+    }
+    const btn = $("btn-lb-delete");
+    state.busy.add("del_log_" + id);
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appRepairFormulas", {
+      mode: "delete_log",
+      payload: { eventId: id }
+    });
+
+    state.busy.delete("del_log_" + id);
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    closeModal("modal-lightbox");
+    showToast(res.data && res.data.summary ? res.data.summary : "\u0110\u00e3 x\u00f3a l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng.", "ok");
+    await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
+  }
+
+  // ==================== MANUAL CHECKIN ====================
+  function openManualModal(prefillUid) {
+    populateStaffSelects();
+    state.reqIds.manual = genReqId("man");
+    const uidSel = $("man-uid");
+    const timeEl = $("man-time");
+    const noteEl = $("man-note");
+    if (uidSel && prefillUid) uidSel.value = String(prefillUid).toUpperCase();
+    if (timeEl) timeEl.value = nowDatetimeLocalGmt7();
+    if (noteEl) noteEl.value = "";
+    const btn = $("btn-save-manual");
+    if (btn) btn.disabled = false;
+    openModal("modal-manual");
+  }
+
+  async function submitManualCheckin() {
+    if (state.busy.has("manual")) return;
+    const uid = String($("man-uid").value || "").trim().toUpperCase();
+    const rawTime = String($("man-time").value || "").trim();
+    const note = String($("man-note").value || "").trim();
+    if (!uid) {
+      showToast("Vui l\u00f2ng ch\u1ecdn nh\u00e2n vi\u00ean.", "err");
+      return;
+    }
+    const isoTime = datetimeLocalToIsoGmt7(rawTime);
+    if (!isoTime) {
+      showToast("Vui l\u00f2ng ch\u1ecdn ng\u00e0y gi\u1edd h\u1ee3p l\u1ec7.", "err");
+      return;
+    }
+    if (!state.reqIds.manual) state.reqIds.manual = genReqId("man");
+
+    const btn = $("btn-save-manual");
+    state.busy.add("manual");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appManualCheckin", {
+      uid: uid,
+      isoTime: isoTime,
+      note: note,
+      reqId: state.reqIds.manual
+    });
+
+    state.busy.delete("manual");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      // Keep reqId intact so retrying deduplicates safely if the request reached server
+      showToast(res.message, "err");
+      return;
+    }
+
+    state.reqIds.manual = "";
+    closeModal("modal-manual");
+    showToast("\u0110\u00e3 ch\u1ea5m c\u00f4ng b\u00f9 cho " + getStaffName(uid) + ".", "ok");
+    await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
+  }
+
+  // ==================== TAB 3: PAYROLL & STAFF ====================
+  function applyPayrollData(data) {
+    if (!data || typeof data !== "object") return;
+    if (Array.isArray(data.items)) {
+      for (let i = 0; i < data.items.length; i++) {
+        rememberAvatar(data.items[i].uid, data.items[i].avatar);
+      }
+    }
+    state.payroll = data;
+    state.payrollLoadedOnce = true;
+    saveJsonCache(LS.CACHE_PAYROLL, stripPayrollForCache(data));
+    populateStaffSelects();
+    renderPayroll();
+    if (state.payslipUid) {
+      renderPayslipModal(state.payslipUid);
+    }
+  }
+
+  function recomputePayrollSummary() {
+    if (!state.payroll || !Array.isArray(state.payroll.items)) return;
+    let total = 0;
+    let paidCount = 0;
+    for (let i = 0; i < state.payroll.items.length; i++) {
+      total += Number(state.payroll.items[i].netPay) || 0;
+      if (state.payroll.items[i].paid) paidCount++;
+    }
+    state.payroll.totalPayroll = total;
+    state.payroll.paidCount = paidCount;
+    state.payroll.staffCount = state.payroll.items.length;
+  }
+
+  function renderPayroll() {
+    const p = state.payroll;
+    const periodEl = $("payroll-period-label");
+    const totalEl = $("payroll-total");
+    const progressEl = $("payroll-paid-progress");
+    const payListEl = $("payroll-list");
+    const stfListEl = $("staff-list");
+    const addStaffBtn = $("btn-open-add-staff");
+
+    if (addStaffBtn) addStaffBtn.hidden = state.payrollMode !== "staff";
+    if (payListEl) payListEl.hidden = state.payrollMode !== "payroll";
+    if (stfListEl) stfListEl.hidden = state.payrollMode !== "staff";
+
+    if (!p) return;
+
+    if (periodEl) periodEl.textContent = p.periodLabel ? ("K\u1ef3 " + p.periodLabel) : "K\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i";
+    if (totalEl) totalEl.textContent = formatVnd(p.totalPayroll || 0);
+    if (progressEl) {
+      progressEl.textContent = "\u0110\u00e3 tr\u1ea3 " + (p.paidCount || 0) + "/" + (p.staffCount || 0) + " nh\u00e2n vi\u00ean";
+    }
+
+    const items = Array.isArray(p.items) ? p.items : [];
+
+    // Payroll mode cards
+    if (payListEl) {
+      if (items.length === 0) {
+        payListEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u b\u1ea3ng l\u01b0\u01a1ng</div>';
+      } else {
+        let html = "";
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const avUri = getAvatarUri(it.uid, it.avatar);
+          const avHtml = avUri
+            ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">'
+            : escHtml(initialsOf(it.name, it.uid));
+          const warnCount = (Number(it.lateCount) || 0) + (Number(it.missingCount) || 0) + (Number(it.flagCount) || 0);
+          let pillHtml = "";
+          if (it.paid) {
+            pillHtml = '<span class="pill pill-ok">\u0110\u00e3 tr\u1ea3</span>';
+          } else if (Number(it.wage) === 0) {
+            pillHtml = '<span class="pill pill-warn">Ch\u01b0a \u0111\u1eb7t l\u01b0\u01a1ng</span>';
+          } else if (warnCount > 0) {
+            pillHtml = '<span class="pill pill-danger">' + warnCount + " l\u01b0u \u00fd</span>";
+          } else {
+            pillHtml = '<span class="pill pill-neutral">Ch\u01b0a tr\u1ea3</span>';
+          }
+
+          html += '<div class="item-card is-clickable" data-action="open-payslip" data-uid="' + escHtml(it.uid) + '">' +
+            '<div class="avatar-circle">' + avHtml + "</div>" +
+            '<div class="item-body">' +
+              '<div class="item-title">' + escHtml(it.name || it.uid) + "</div>" +
+              '<div class="item-sub tabular">' + escHtml(formatHours(it.hours) + " \u2022 " + (it.role || "Nh\u00e2n vi\u00ean")) + "</div>" +
+            "</div>" +
+            '<div class="item-end">' +
+              '<div class="item-amount">' + escHtml(formatVnd(it.netPay)) + "</div>" +
+              pillHtml +
+            "</div>" +
+          "</div>";
+        }
+        payListEl.innerHTML = html;
+      }
+    }
+
+    // Staff mode cards
+    if (stfListEl) {
+      if (items.length === 0) {
+        stfListEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 danh s\u00e1ch nh\u00e2n s\u1ef1</div>';
+      } else {
+        let sHtml = "";
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const avUri = getAvatarUri(it.uid, it.avatar);
+          const avHtml = avUri
+            ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">'
+            : escHtml(initialsOf(it.name, it.uid));
+          const isInactive = String(it.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
+          const bankTag = (it.bankBin && it.bankAcc) ? " \u2022 C\u00f3 STK" : "";
+          sHtml += '<div class="item-card is-clickable" data-action="open-staff" data-uid="' + escHtml(it.uid) + '">' +
+            '<div class="avatar-circle">' + avHtml + "</div>" +
+            '<div class="item-body">' +
+              '<div class="item-title">' + escHtml(it.name || it.uid) + "</div>" +
+              '<div class="item-sub tabular">' + escHtml(it.uid + " \u2022 " + formatVnd(it.wage) + "/h" + bankTag) + "</div>" +
+            "</div>" +
+            '<span class="pill ' + (isInactive ? "pill-neutral" : "pill-ok") + '">' + (isInactive ? "T\u1ea1m ngh\u1ec9" : "\u0110ang l\u00e0m") + "</span>" +
+          "</div>";
+        }
+        stfListEl.innerHTML = sHtml;
+      }
+    }
+  }
+
+  async function loadPayroll(silent) {
+    const res = await callApi("appGetPayroll", {});
+    if (!res.ok) {
+      if (!silent) showToast(res.message, "err");
+      return false;
+    }
+    applyPayrollData(res.data);
+    return true;
+  }
+
+  function findPayrollItem(uid) {
+    if (!state.payroll || !Array.isArray(state.payroll.items)) return null;
+    const u = String(uid || "").trim().toUpperCase();
+    for (let i = 0; i < state.payroll.items.length; i++) {
+      if (state.payroll.items[i].uid === u) return state.payroll.items[i];
+    }
+    return null;
+  }
+
+  // ==================== PAYSLIP & VIETQR ====================
+  function renderPayslipModal(uid) {
+    const item = findPayrollItem(uid);
+    if (!item || !state.payroll) return;
+    state.payslipUid = item.uid;
+
+    const storeName = (state.dashboard && state.dashboard.storeName) ? state.dashboard.storeName : "5B Ch\u1ea5m C\u00f4ng";
+    const basePay = Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
+    const adjTotal = Math.round(Number(item.adjTotal) || 0);
+    const netPay = Math.round(Number(item.netPay) || 0);
+
+    const cardEl = $("ps-card");
+    if (cardEl) {
+      let issuesHtml = "";
+      if (item.lateCount > 0 || item.missingCount > 0 || item.flagCount > 0) {
+        const parts = [];
+        if (item.lateCount > 0) parts.push("\u0110i tr\u1ec5 " + item.lateCount + " l\u1ea7n");
+        if (item.missingCount > 0) parts.push("Thi\u1ebfu qu\u1eb9t " + item.missingCount + " l\u1ea7n");
+        if (item.flagCount > 0) parts.push("C\u1ea7n \u0111\u1ed1i chi\u1ebfu " + item.flagCount + " \u1ea3nh");
+        issuesHtml = '<div class="ps-row"><span>L\u01b0u \u00fd</span><strong style="color:#BE123C">' + escHtml(parts.join(" \u2022 ")) + "</strong></div>";
+      }
+
+      cardEl.innerHTML =
+        '<div class="ps-header">' +
+          "<div>" +
+            '<h4 class="ps-name">' + escHtml(item.name || item.uid) + "</h4>" +
+            '<div class="ps-period">' + escHtml(storeName + " \u2022 K\u1ef3 " + (state.payroll.periodLabel || "")) + "</div>" +
+          "</div>" +
+          '<span class="pill ' + (item.paid ? "pill-ok" : "pill-neutral") + '">' + (item.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3") + "</span>" +
+        "</div>" +
+        '<div class="ps-rows">' +
+          '<div class="ps-row"><span>M\u00e3 th\u1ebb / V\u1ecb tr\u00ed</span><strong>' + escHtml(item.uid + " \u2022 " + (item.role || "Nh\u00e2n vi\u00ean")) + "</strong></div>" +
+          '<div class="ps-row"><span>T\u1ed5ng gi\u1edd c\u00f4ng</span><strong>' + escHtml(formatHours(item.hours)) + "</strong></div>" +
+          '<div class="ps-row"><span>\u0110\u01a1n gi\u00e1 gi\u1edd</span><strong>' + escHtml(formatVnd(item.wage)) + "/h</strong></div>" +
+          '<div class="ps-row"><span>L\u01b0\u01a1ng c\u01a1 b\u1ea3n</span><strong>' + escHtml(formatVnd(basePay)) + "</strong></div>" +
+          '<div class="ps-row"><span>Th\u01b0\u1edfng / Ph\u1ea1t / \u1ee8ng</span><strong>' + escHtml(formatSignedVnd(adjTotal)) + "</strong></div>" +
+          issuesHtml +
+        "</div>" +
+        '<div class="ps-total-row">' +
+          '<span class="ps-total-label">Th\u1ef1c l\u00e3nh</span>' +
+          '<span class="ps-total-value">' + escHtml(formatVnd(netPay)) + "</span>" +
+        "</div>";
+    }
+
+    // Adjustments list
+    const adjListEl = $("ps-adj-list");
+    if (adjListEl) {
+      const adjs = Array.isArray(item.adjustments) ? item.adjustments : [];
+      if (adjs.length === 0) {
+        adjListEl.innerHTML = '<div class="field-hint">Ch\u01b0a c\u00f3 kho\u1ea3n th\u01b0\u1edfng, ph\u1ea1t ho\u1eb7c \u1ee9ng l\u01b0\u01a1ng trong k\u1ef3.</div>';
+      } else {
+        let aHtml = "";
+        for (let i = 0; i < adjs.length; i++) {
+          const a = adjs[i];
+          const amt = Number(a.amount) || 0;
+          const colorStyle = amt >= 0 ? "color:#047857" : "color:#BE123C";
+          aHtml += '<div class="ps-adj-item">' +
+            "<div><strong>" + escHtml(a.type || "Kh\u00e1c") + "</strong> \u2022 " + escHtml(formatDisplayDate(a.date)) +
+              (a.note ? ("<div class=\"field-hint\">" + escHtml(a.note) + "</div>") : "") +
+            "</div>" +
+            '<strong style="' + colorStyle + '">' + escHtml(formatSignedVnd(amt)) + "</strong>" +
+          "</div>";
+        }
+        adjListEl.innerHTML = aHtml;
+      }
+    }
+
+    // VietQR image: ONLY set src when bankBin && bankAcc && netPay > 0
+    const qrImg = $("ps-vietqr-img");
+    if (qrImg && qrImg.parentNode) {
+      const oldNote = qrImg.parentNode.querySelector(".ps-qr-note");
+      if (oldNote) oldNote.parentNode.removeChild(oldNote);
+
+      const bin = String(item.bankBin || "").replace(/[^\d]/g, "");
+      const acc = String(item.bankAcc || "").replace(/[^A-Za-z0-9]/g, "");
+      if (bin && acc && netPay > 0) {
+        const info = ("Luong " + (state.payroll.periodKey || "") + " " + (item.name || item.uid))
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^A-Za-z0-9 ]/g, "")
+          .trim()
+          .slice(0, 50);
+        const qrUrl = "https://img.vietqr.io/image/" + encodeURIComponent(bin) + "-" + encodeURIComponent(acc) +
+          "-compact2.png?amount=" + netPay + "&addInfo=" + encodeURIComponent(info);
+        qrImg.hidden = false;
+        qrImg.setAttribute("src", qrUrl);
+        qrImg.onerror = function () {
+          if (qrImg.getAttribute("src") !== qrUrl) return;
+          qrImg.removeAttribute("src");
+          qrImg.hidden = true;
+          if (qrImg.parentNode && !qrImg.parentNode.querySelector(".ps-qr-note")) {
+            const n = document.createElement("div");
+            n.className = "ps-qr-note";
+            n.textContent = "Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c m\u00e3 VietQR l\u00fac n\u00e0y.";
+            qrImg.parentNode.appendChild(n);
+          }
+        };
+        const bankLabel = BANK_NAME_BY_BIN[bin] || ("BIN " + bin);
+        const note = document.createElement("div");
+        note.className = "ps-qr-note tabular";
+        note.textContent = bankLabel + " \u2022 " + acc;
+        qrImg.parentNode.appendChild(note);
+      } else {
+        qrImg.removeAttribute("src");
+        qrImg.hidden = true;
+        const note = document.createElement("div");
+        note.className = "ps-qr-note";
+        if (!bin || !acc) {
+          note.textContent = "Ch\u01b0a c\u00f3 STK ng\u00e2n h\u00e0ng. C\u1eadp nh\u1eadt trong m\u1ee5c Nh\u00e2n s\u1ef1 \u0111\u1ec3 t\u1ea1o VietQR.";
+        } else {
+          note.textContent = "Th\u1ef1c l\u00e3nh 0 \u0111 \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
+        }
+        qrImg.parentNode.appendChild(note);
+      }
+    }
+
+    const paidBtn = $("btn-ps-toggle-paid");
+    if (paidBtn) {
+      paidBtn.textContent = item.paid ? "Ho\u00e0n t\u00e1c ch\u01b0a tr\u1ea3" : "\u0110\u00e1nh d\u1ea5u \u0111\u00e3 tr\u1ea3";
+      paidBtn.className = "btn " + (item.paid ? "btn-secondary" : "btn-primary");
+    }
+  }
+
+  function openPayslip(uid) {
+    if (!findPayrollItem(uid)) return;
+    renderPayslipModal(uid);
+    openModal("modal-payslip");
+  }
+
+  async function togglePaidOptimistic() {
+    const uid = state.payslipUid;
+    const item = findPayrollItem(uid);
+    if (!item || !state.payroll || state.busy.has("paid_" + uid)) return;
+    state.busy.add("paid_" + uid);
+
+    const prevPaid = Boolean(item.paid);
+    const prevCount = state.payroll.paidCount;
+    const nextPaid = !prevPaid;
+
+    // Optimistic update
+    item.paid = nextPaid;
+    recomputePayrollSummary();
+    renderPayroll();
+    renderPayslipModal(uid);
+
+    const res = await callApi("appTogglePaid", {
+      uid: uid,
+      periodKey: state.payroll.periodKey,
+      paid: nextPaid
+    });
+    state.busy.delete("paid_" + uid);
+
+    if (!res.ok) {
+      // Rollback
+      item.paid = prevPaid;
+      state.payroll.paidCount = prevCount;
+      recomputePayrollSummary();
+      renderPayroll();
+      if (state.payslipUid === uid) renderPayslipModal(uid);
+      showToast("Kh\u00f4ng c\u1eadp nh\u1eadt \u0111\u01b0\u1ee3c tr\u1ea1ng th\u00e1i tr\u1ea3 l\u01b0\u01a1ng: " + res.message, "err");
+      return;
+    }
+
+    if (res.data && typeof res.data.paidCount === "number") {
+      state.payroll.paidCount = res.data.paidCount;
+      renderPayroll();
+    }
+    saveJsonCache(LS.CACHE_PAYROLL, stripPayrollForCache(state.payroll));
+    showToast(nextPaid ? "\u0110\u00e3 \u0111\u00e1nh d\u1ea5u \u0111\u00e3 tr\u1ea3 l\u01b0\u01a1ng." : "\u0110\u00e3 chuy\u1ec3n v\u1ec1 ch\u01b0a tr\u1ea3.", "ok");
+  }
+
+  async function copyTextSafe(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (e) {}
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function copyPayslipZalo() {
+    const item = findPayrollItem(state.payslipUid);
+    if (!item || !state.payroll) return;
+    const storeName = (state.dashboard && state.dashboard.storeName) ? state.dashboard.storeName : "5B Cham Cong";
+    const basePay = Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
+    const lines = [
+      "PHIEU LUONG - " + storeName.toUpperCase(),
+      "Ky: " + (state.payroll.periodLabel || ""),
+      "Nhan vien: " + (item.name || item.uid) + " (" + item.uid + ")",
+      "Vi tri: " + (item.role || "Nhan vien"),
+      "------------------------",
+      "Tong gio cong: " + formatHours(item.hours),
+      "Don gia: " + formatVnd(item.wage) + "/h",
+      "Luong co ban: " + formatVnd(basePay),
+      "Thuong/Phat/Ung: " + formatSignedVnd(item.adjTotal || 0)
+    ];
+    if (item.lateCount > 0) lines.push("Di tre: " + item.lateCount + " lan");
+    if (item.missingCount > 0) lines.push("Thieu quet: " + item.missingCount + " lan");
+    lines.push("------------------------");
+    lines.push("THUC LANH: " + formatVnd(item.netPay));
+    lines.push("Trang thai: " + (item.paid ? "Da thanh toan" : "Cho thanh toan"));
+    if (item.bankBin && item.bankAcc) {
+      const bankLabel = BANK_NAME_BY_BIN[item.bankBin] || item.bankBin;
+      lines.push("STK: " + item.bankAcc + " (" + bankLabel + ")");
+    }
+
+    const ok = await copyTextSafe(lines.join("\n"));
+    showToast(ok ? "\u0110\u00e3 sao ch\u00e9p phi\u1ebfu l\u01b0\u01a1ng \u0111\u1ec3 g\u1eedi Zalo." : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c, vui l\u00f2ng ch\u1ee5p m\u00e0n h\u00ecnh.", ok ? "ok" : "err");
+  }
+
+  // ==================== ADJUSTMENT MODAL ====================
+  function openAdjModal(uid) {
+    const u = String(uid || state.payslipUid || "").trim().toUpperCase();
+    if (!u) return;
+    state.reqIds.adj = genReqId("adj");
+    $("adj-uid").value = u;
+    $("adj-type").value = "\u1ee8ng l\u01b0\u01a1ng";
+    $("adj-amount").value = "";
+    $("adj-note").value = "";
+    const btn = $("btn-save-adj");
+    if (btn) btn.disabled = false;
+    openModal("modal-adj");
+  }
+
+  async function submitAdjustment() {
+    if (state.busy.has("adj")) return;
+    const uid = String($("adj-uid").value || "").trim().toUpperCase();
+    const type = String($("adj-type").value || "").trim();
+    const amount = Math.round(Number($("adj-amount").value));
+    const note = String($("adj-note").value || "").trim();
+
+    if (!uid) {
+      showToast("Thi\u1ebfu m\u00e3 th\u1ebb nh\u00e2n vi\u00ean.", "err");
+      return;
+    }
+    if (!isFinite(amount) || amount <= 0) {
+      showToast("S\u1ed1 ti\u1ec1n ph\u1ea3i l\u1edbn h\u01a1n 0.", "err");
+      return;
+    }
+    if (!state.reqIds.adj) state.reqIds.adj = genReqId("adj");
+
+    const btn = $("btn-save-adj");
+    state.busy.add("adj");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appAddAdjustment", {
+      uid: uid,
+      type: type,
+      amount: amount,
+      note: note,
+      reqId: state.reqIds.adj
+    });
+
+    state.busy.delete("adj");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    state.reqIds.adj = "";
+    closeModal("modal-adj");
+    showToast("\u0110\u00e3 l\u01b0u kho\u1ea3n " + type.toLowerCase() + ".", "ok");
+    await loadPayroll(true);
+  }
+
+  // ==================== STAFF MODAL + AVATAR COMPRESSION + REPLACE CARD ====================
+  function compressAvatarFile(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf("image/") !== 0) {
+        reject(new Error("Vui l\u00f2ng ch\u1ecdn t\u1ec7p h\u00ecnh \u1ea3nh h\u1ee3p l\u1ec7."));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(objectUrl);
+        const size = 160;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        const sw = img.naturalWidth || img.width;
+        const sh = img.naturalHeight || img.height;
+        const side = Math.min(sw, sh);
+        const sx = Math.max(0, Math.floor((sw - side) / 2));
+        const sy = Math.max(0, Math.floor((sh - side) / 2));
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+        let dataUri = canvas.toDataURL("image/jpeg", 0.6);
+        if (dataUri.length > MAX_AVATAR_B64_LEN) {
+          dataUri = canvas.toDataURL("image/jpeg", 0.45);
+        }
+        if (dataUri.length > MAX_AVATAR_B64_LEN) {
+          reject(new Error("\u1ea2nh sau khi n\u00e9n v\u1eabn v\u01b0\u1ee3t qu\u00e1 45KB. H\u00e3y ch\u1ecdn \u1ea3nh kh\u00e1c."));
+          return;
+        }
+        resolve(dataUri);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c \u1ea3nh \u0111\u00e3 ch\u1ecdn."));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  function openStaffModal(uid, isNewCardFromAlert) {
+    const cleanUid = String(uid || "").trim().toUpperCase();
+    const existing = cleanUid ? findPayrollItem(cleanUid) : null;
+    const isEditExisting = Boolean(existing && !isNewCardFromAlert);
+    const defaultWage = (state.dashboard && state.dashboard.settings && Number(state.dashboard.settings.defaultWage) >= 0)
+      ? Number(state.dashboard.settings.defaultWage)
+      : 25000;
+
+    state.editingStaffUid = isEditExisting ? existing.uid : "";
+    state.pendingAvatarB64 = null;
+
+    const titleEl = $("modal-staff-title");
+    if (titleEl) {
+      titleEl.textContent = isEditExisting ? "S\u1eeda h\u1ed3 s\u01a1 nh\u00e2n vi\u00ean" : "Th\u00eam nh\u00e2n vi\u00ean m\u1edbi";
+    }
+
+    const uidEl = $("stf-uid");
+    const nameEl = $("stf-name");
+    const roleEl = $("stf-role");
+    const wageEl = $("stf-wage");
+    const shiftEl = $("stf-shift");
+    const statusEl = $("stf-status");
+    const bankBinEl = $("stf-bank-bin");
+    const bankAccEl = $("stf-bank-acc");
+    const avPreview = $("stf-avatar-preview");
+    const avInput = $("stf-avatar-input");
+    const repBtn = $("btn-open-replace-card");
+
+    if (avInput) avInput.value = "";
+    if (uidEl) {
+      uidEl.value = cleanUid;
+      uidEl.readOnly = isEditExisting;
+    }
+
+    if (isEditExisting) {
+      nameEl.value = existing.name || "";
+      roleEl.value = existing.role || "";
+      wageEl.value = String(existing.wage || 0);
+      shiftEl.value = existing.shiftStd || "";
+      statusEl.value = (String(existing.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1)
+        ? "\u25CF T\u1ea1m ngh\u1ec9"
+        : "\u25CF \u0110ang l\u00e0m";
+      bankBinEl.value = existing.bankBin || "";
+      bankAccEl.value = existing.bankAcc || "";
+      const avUri = getAvatarUri(existing.uid, existing.avatar);
+      if (avUri) avPreview.setAttribute("src", avUri);
+      else avPreview.removeAttribute("src");
+      if (repBtn) repBtn.hidden = false;
+    } else {
+      nameEl.value = "";
+      roleEl.value = "Nh\u00e2n vi\u00ean";
+      wageEl.value = String(defaultWage);
+      shiftEl.value = "Xoay ca";
+      statusEl.value = "\u25CF \u0110ang l\u00e0m";
+      bankBinEl.value = "";
+      bankAccEl.value = "";
+      avPreview.removeAttribute("src");
+      if (repBtn) repBtn.hidden = true;
+    }
+
+    const saveBtn = $("btn-save-staff");
+    if (saveBtn) saveBtn.disabled = false;
+    openModal("modal-staff");
+  }
+
+  async function submitSaveStaff() {
+    if (state.busy.has("staff")) return;
+    const uid = String($("stf-uid").value || "").trim().toUpperCase();
+    const name = String($("stf-name").value || "").trim();
+    const role = String($("stf-role").value || "").trim();
+    const wage = Number($("stf-wage").value);
+    const shiftStd = String($("stf-shift").value || "").trim();
+    const status = String($("stf-status").value || "\u25CF \u0110ang l\u00e0m");
+    const bankBin = String($("stf-bank-bin").value || "").replace(/[^\d]/g, "");
+    const bankAcc = String($("stf-bank-acc").value || "").replace(/[^A-Za-z0-9]/g, "");
+
+    if (!uid) {
+      showToast("Vui l\u00f2ng nh\u1eadp m\u00e3 th\u1ebb nh\u00e2n vi\u00ean.", "err");
+      return;
+    }
+    if (!name) {
+      showToast("Vui l\u00f2ng nh\u1eadp h\u1ecd t\u00ean nh\u00e2n vi\u00ean.", "err");
+      return;
+    }
+    if (!isFinite(wage) || wage < 0) {
+      showToast("L\u01b0\u01a1ng m\u1ed7i gi\u1edd ph\u1ea3i l\u1edbn h\u01a1n ho\u1eb7c b\u1eb1ng 0.", "err");
+      return;
+    }
+
+    const payload = {
+      uid: uid,
+      name: name,
+      role: role,
+      wage: Math.round(wage),
+      shiftStd: shiftStd,
+      status: status,
+      bankBin: bankBin,
+      bankAcc: bankAcc
+    };
+    if (state.pendingAvatarB64) {
+      payload.avatarB64 = state.pendingAvatarB64;
+    }
+
+    const btn = $("btn-save-staff");
+    state.busy.add("staff");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appSaveStaff", payload);
+    state.busy.delete("staff");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    if (state.pendingAvatarB64) {
+      rememberAvatar(uid, state.pendingAvatarB64);
+    }
+    closeModal("modal-staff");
+    showToast("\u0110\u00e3 l\u01b0u h\u1ed3 s\u01a1 " + name + ".", "ok");
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
+  }
+
+  function openReplaceCardModal() {
+    const oldUid = state.editingStaffUid || String($("stf-uid").value || "").trim().toUpperCase();
+    if (!oldUid) return;
+    $("rep-old-uid").value = oldUid;
+    $("rep-new-uid").value = "";
+    const btn = $("btn-confirm-replace");
+    if (btn) btn.disabled = false;
+    openModal("modal-replace-card");
+  }
+
+  async function submitReplaceCard() {
+    if (state.busy.has("replace")) return;
+    const oldUid = String($("rep-old-uid").value || "").trim().toUpperCase();
+    const newUid = String($("rep-new-uid").value || "").trim().toUpperCase();
+    if (!oldUid || !newUid || oldUid === newUid) {
+      showToast("Vui l\u00f2ng nh\u1eadp m\u00e3 th\u1ebb m\u1edbi kh\u00e1c v\u1edbi m\u00e3 c\u0169.", "err");
+      return;
+    }
+
+    const btn = $("btn-confirm-replace");
+    state.busy.add("replace");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appReplaceCard", { oldUid: oldUid, newUid: newUid });
+    state.busy.delete("replace");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    if (state.avatarCache[oldUid]) {
+      state.avatarCache[newUid] = state.avatarCache[oldUid];
+      delete state.avatarCache[oldUid];
+    }
+
+    closeModal("modal-replace-card");
+    closeModal("modal-staff");
+    showToast("\u0110\u00e3 \u0111\u1ed5i th\u1ebb " + oldUid + " sang " + newUid + ".", "ok");
+    await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
+  }
+
+  // ==================== TAB 4: EXPENSES ====================
+  function applyExpensesData(data) {
+    if (!data || typeof data !== "object") return;
+    state.expenses = data;
+    state.expensesLoadedOnce = true;
+    saveJsonCache(LS.CACHE_EXPENSES, data);
+    renderExpenses();
+  }
+
+  function renderExpenses() {
+    const exp = state.expenses;
+    const totalEl = $("exp-total");
+    const pendingEl = $("exp-pending");
+    const listEl = $("expense-list");
+    if (!exp) return;
+
+    if (totalEl) totalEl.textContent = formatVnd(exp.totalExpense || 0);
+    if (pendingEl) pendingEl.textContent = formatVnd(exp.pendingAmount || 0);
+
+    if (!listEl) return;
+    const items = Array.isArray(exp.items) ? exp.items : [];
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 kho\u1ea3n chi n\u00e0o</div>';
+      return;
+    }
+
+    let html = "";
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const isPending = String(it.status || "") !== "\u0110\u00e3 chi";
+      const payerDisplay = it.payer ? getStaffName(it.payer) : "Ch\u01b0a r\u00f5";
+      const dateDisplay = formatDisplayDateTime(it.dateIso);
+
+      html += '<div class="item-card">' +
+        '<div class="item-body">' +
+          '<div class="item-title">' + escHtml(it.note || "Kho\u1ea3n chi") + "</div>" +
+          '<div class="item-sub tabular">' + escHtml(payerDisplay + " \u2022 " + dateDisplay) + "</div>" +
+        "</div>" +
+        '<div class="item-end" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">' +
+          '<div class="item-amount">' + escHtml(formatVnd(it.amount)) + "</div>" +
+          (isPending
+            ? '<button type="button" class="btn btn-primary btn-xs" data-action="approve-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '">Duy\u1ec7t \u0111\u00e3 chi</button>'
+            : '<span class="pill pill-ok">\u0110\u00e3 chi</span>') +
+        "</div>" +
+      "</div>";
+    }
+    listEl.innerHTML = html;
+  }
+
+  async function loadExpenses(silent) {
+    const res = await callApi("appGetExpenses", { limit: EXP_PAGE_LIMIT });
+    if (!res.ok) {
+      if (!silent) showToast(res.message, "err");
+      return false;
+    }
+    applyExpensesData(res.data);
+    return true;
+  }
+
+  function openExpenseModal() {
+    state.reqIds.expense = genReqId("exp");
+    $("exp-amount").value = "";
+    $("exp-payer").value = "";
+    $("exp-note").value = "";
+    $("exp-status").value = "Ch\u1edd duy\u1ec7t";
+    const btn = $("btn-save-expense");
+    if (btn) btn.disabled = false;
+    openModal("modal-expense");
+  }
+
+  async function submitExpense() {
+    if (state.busy.has("expense")) return;
+    const amount = Math.round(Number($("exp-amount").value));
+    const payer = String($("exp-payer").value || "").trim();
+    const note = String($("exp-note").value || "").trim();
+    const status = String($("exp-status").value || "Ch\u1edd duy\u1ec7t");
+
+    if (!isFinite(amount) || amount <= 0) {
+      showToast("S\u1ed1 ti\u1ec1n chi ph\u1ea3i l\u1edbn h\u01a1n 0.", "err");
+      return;
+    }
+    if (!note) {
+      showToast("Vui l\u00f2ng nh\u1eadp n\u1ed9i dung chi.", "err");
+      return;
+    }
+    if (!state.reqIds.expense) state.reqIds.expense = genReqId("exp");
+
+    const btn = $("btn-save-expense");
+    state.busy.add("expense");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appAddExpense", {
+      amount: amount,
+      payer: payer,
+      note: note,
+      status: status,
+      reqId: state.reqIds.expense
+    });
+
+    state.busy.delete("expense");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    state.reqIds.expense = "";
+    closeModal("modal-expense");
+    showToast("\u0110\u00e3 ghi kho\u1ea3n chi.", "ok");
+    await loadExpenses(true);
+  }
+
+  async function approveExpenseOptimistic(rowIndex, amount) {
+    const rIdx = Number(rowIndex);
+    const amt = Number(amount);
+    if (!state.expenses || !Array.isArray(state.expenses.items)) return;
+    const key = "exp_app_" + rIdx + "_" + amt;
+    if (state.busy.has(key)) return;
+
+    let target = null;
+    for (let i = 0; i < state.expenses.items.length; i++) {
+      if (Number(state.expenses.items[i].rowIndex) === rIdx) {
+        target = state.expenses.items[i];
+        break;
+      }
+    }
+    if (!target || target.status === "\u0110\u00e3 chi") return;
+
+    state.busy.add(key);
+    const prevStatus = target.status;
+    const prevPending = Number(state.expenses.pendingAmount) || 0;
+
+    // Optimistic update
+    target.status = "\u0110\u00e3 chi";
+    state.expenses.pendingAmount = Math.max(0, prevPending - amt);
+    renderExpenses();
+
+    const res = await callApi("appApproveExpense", {
+      rowIndex: rIdx,
+      amount: amt
+    });
+    state.busy.delete(key);
+
+    if (!res.ok) {
+      // Rollback
+      target.status = prevStatus;
+      state.expenses.pendingAmount = prevPending;
+      renderExpenses();
+      showToast("Kh\u00f4ng duy\u1ec7t \u0111\u01b0\u1ee3c kho\u1ea3n chi: " + res.message, "err");
+      return;
+    }
+
+    saveJsonCache(LS.CACHE_EXPENSES, state.expenses);
+    showToast("\u0110\u00e3 duy\u1ec7t kho\u1ea3n chi.", "ok");
+  }
+
+  // ==================== SETTINGS MODAL ====================
+  function openSettingsModal() {
+    const s = (state.dashboard && state.dashboard.settings) ? state.dashboard.settings : null;
+    if (s) {
+      $("set-store-name").value = s.storeName || "";
+      $("set-period-start").value = s.periodStart || "";
+      $("set-period-end").value = s.periodEnd || "";
+      $("set-late-en").checked = Boolean(s.lateEnabled);
+      $("set-morning").value = s.morningStart || "07:00";
+      $("set-afternoon").value = s.afternoonStart || "12:00";
+      $("set-evening").value = s.eveningStart || "17:00";
+      $("set-grace").value = String(s.graceMin !== undefined ? s.graceMin : 10);
+      $("set-round").checked = Boolean(s.round1000);
+      $("set-default-wage").value = String(s.defaultWage !== undefined ? s.defaultWage : 0);
+      $("set-retention").value = String(s.retentionDays !== undefined ? s.retentionDays : 30);
+    }
+    const newKeyBox = $("set-new-key-box");
+    if (newKeyBox) {
+      newKeyBox.hidden = !state.lastRotatedKey;
+      const codeEl = newKeyBox.querySelector("[data-new-key-text]");
+      if (codeEl) codeEl.textContent = state.lastRotatedKey || "";
+    }
+    openModal("modal-settings");
+  }
+
+  async function saveSettings() {
+    if (state.busy.has("save_settings")) return;
+    const payload = {
+      storeName: String($("set-store-name").value || "").trim(),
+      periodStart: String($("set-period-start").value || "").trim(),
+      periodEnd: String($("set-period-end").value || "").trim(),
+      lateEnabled: Boolean($("set-late-en").checked),
+      morningStart: String($("set-morning").value || "07:00").trim(),
+      afternoonStart: String($("set-afternoon").value || "12:00").trim(),
+      eveningStart: String($("set-evening").value || "17:00").trim(),
+      graceMin: Math.max(0, Math.round(Number($("set-grace").value) || 0)),
+      round1000: Boolean($("set-round").checked),
+      defaultWage: Math.max(0, Math.round(Number($("set-default-wage").value) || 0)),
+      retentionDays: Math.max(0, Math.round(Number($("set-retention").value) || 30))
+    };
+
+    if (!payload.storeName) {
+      showToast("T\u00ean qu\u00e1n kh\u00f4ng \u0111\u01b0\u1ee3c \u0111\u1ec3 tr\u1ed1ng.", "err");
+      return;
+    }
+    if (!payload.periodStart || !payload.periodEnd) {
+      showToast("Vui l\u00f2ng ch\u1ecdn \u0111\u1ee7 ng\u00e0y b\u1eaft \u0111\u1ea7u v\u00e0 k\u1ebft th\u00fac k\u1ef3 l\u01b0\u01a1ng.", "err");
+      return;
+    }
+    if (payload.periodStart > payload.periodEnd) {
+      showToast("Ng\u00e0y b\u1eaft \u0111\u1ea7u k\u1ef3 ph\u1ea3i nh\u1ecf h\u01a1n ho\u1eb7c b\u1eb1ng ng\u00e0y k\u1ebft th\u00fac.", "err");
+      return;
+    }
+
+    const btn = $("btn-save-settings");
+    state.busy.add("save_settings");
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appRepairFormulas", {
+      mode: "save_settings",
+      payload: payload
+    });
+    state.busy.delete("save_settings");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    showToast("\u0110\u00e3 l\u01b0u c\u00e0i \u0111\u1eb7t qu\u00e1n.", "ok");
+    await Promise.all([loadDashboard(true), loadPayroll(true), loadExpenses(true)]);
+  }
+
+  async function runMaintenance(mode, confirmMsg, btnId) {
+    if (state.busy.has("maint_" + mode)) return;
+    if (!window.confirm(confirmMsg)) return;
+
+    const payload = {};
+    if (mode === "prune") {
+      const daysVal = Number($("set-retention").value);
+      if (isFinite(daysVal) && daysVal >= 0) payload.days = Math.round(daysVal);
+    }
+
+    const btn = $(btnId);
+    state.busy.add("maint_" + mode);
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appRepairFormulas", {
+      mode: mode,
+      payload: payload
+    }, { timeoutMs: 30000 });
+
+    state.busy.delete("maint_" + mode);
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    showToast(res.data && res.data.summary ? res.data.summary : "\u0110\u00e3 ho\u00e0n t\u1ea5t b\u1ea3o tr\u00ec.", "ok");
+    if (mode === "repair" || mode === "archive") {
+      await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true), loadExpenses(true)]);
+    } else if (mode === "prune") {
+      state.imgCache = {};
+      await loadLogs(true, true);
+    }
+  }
+
+  // Two-phase anti-lockout admin key rotation
+  async function rotateAdminKey() {
+    if (state.busy.has("rotate_key")) return;
+    if (!window.confirm("\u0110\u1ed5i m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd m\u1edbi? M\u00e3 QR c\u0169 s\u1ebd h\u1ebft hi\u1ec7u l\u1ef1c ngay sau khi \u0111\u1ed5i.")) {
+      return;
+    }
+
+    const newKey = genStrongKeyHex(16); // 32 hex chars >= 24 required by Code.gs
+    const btn = $("btn-rotate-key");
+    state.busy.add("rotate_key");
+    state.isRotatingKey = true;
+    if (btn) btn.disabled = true;
+
+    // Phase 1: store pendingAdminKey BEFORE sending request (survives 4G drop!)
+    try {
+      localStorage.setItem(LS.PENDING_KEY, newKey);
+    } catch (e) {}
+
+    const res = await callApi("appRotateAdminKey", { newAdminKey: newKey });
+
+    state.isRotatingKey = false;
+    state.busy.delete("rotate_key");
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      if (res.code === "OFFLINE" || res.code === "INVALID_INPUT" || res.code === "UNAUTHORIZED") {
+        // Request clearly did not rotate on server
+        if (res.code !== "OFFLINE") {
+          try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+        }
+      }
+      showToast(
+        res.code === "TIMEOUT" || res.code === "CORS_OR_NETWORK"
+          ? "M\u1ea1ng gi\u00e1n \u0111o\u1ea1n khi \u0111\u1ed5i kh\u00f3a. App \u0111\u00e3 l\u01b0u d\u1ef1 ph\u00f2ng kh\u00f3a m\u1edbi v\u00e0 s\u1ebd t\u1ef1 kh\u00f4i ph\u1ee5c khi b\u1ea1n l\u00e0m m\u1edbi."
+          : res.message,
+        "err"
+      );
+      return;
+    }
+
+    // Phase 2: promote pending key to active key and clear pending
+    saveAuth(state.url, newKey);
+    try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+    state.lastRotatedKey = newKey;
+
+    const newKeyBox = $("set-new-key-box");
+    if (newKeyBox) {
+      const codeEl = newKeyBox.querySelector("[data-new-key-text]");
+      if (codeEl) codeEl.textContent = newKey;
+      newKeyBox.hidden = false;
+    }
+    showToast("\u0110\u00e3 \u0111\u1ed5i m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd. H\u00e3y sao ch\u00e9p l\u01b0u d\u1ef1 ph\u00f2ng.", "ok");
+  }
+
+  function logout() {
+    if (!window.confirm("\u0110\u0103ng xu\u1ea5t kh\u1ecfi thi\u1ebft b\u1ecb n\u00e0y? B\u1ea1n s\u1ebd c\u1ea7n qu\u00e9t QR ho\u1eb7c nh\u1eadp l\u1ea1i m\u00e3 kh\u00f3a \u0111\u1ec3 v\u00e0o l\u1ea1i.")) {
+      return;
+    }
+    clearAllStorage();
+    closeAllModals();
+
+    state.url = "";
+    state.key = "";
+    state.dashboard = null;
+    state.logs = [];
+    state.logsOffset = 0;
+    state.logsHasMore = false;
+    state.logsTotal = 0;
+    state.logsLoadedOnce = false;
+    state.payroll = null;
+    state.payrollLoadedOnce = false;
+    state.expenses = null;
+    state.expensesLoadedOnce = false;
+    state.imgCache = {};
+    state.avatarCache = {};
+    state.lastRotatedKey = "";
+    state.reqIds = { manual: "", adj: "", expense: "" };
+
+    const authUrl = $("auth-url");
+    const authKey = $("auth-key");
+    if (authUrl) authUrl.value = "";
+    if (authKey) authKey.value = "";
+    const newKeyBox = $("set-new-key-box");
+    if (newKeyBox) newKeyBox.hidden = true;
+
+    showAuthScreen("");
+    showToast("\u0110\u00e3 \u0111\u0103ng xu\u1ea5t v\u00e0 x\u00f3a d\u1eef li\u1ec7u tr\u00ean m\u00e1y.", "ok");
+  }
+
+  // ==================== TAB NAVIGATION ====================
+  function switchTab(tabName) {
+    const valid = ["today", "logs", "payroll", "expenses"];
+    if (valid.indexOf(tabName) === -1) return;
+    state.activeTab = tabName;
+
+    for (let i = 0; i < valid.length; i++) {
+      const t = valid[i];
+      const view = $("tab-" + t);
+      if (view) {
+        view.hidden = t !== tabName;
+        view.classList.toggle("is-active", t === tabName);
+      }
+    }
+
+    const navBtns = document.querySelectorAll("#bottom-nav .nav-btn");
+    for (let i = 0; i < navBtns.length; i++) {
+      const btn = navBtns[i];
+      const isAct = btn.getAttribute("data-tab") === tabName;
+      btn.classList.toggle("is-active", isAct);
+      btn.classList.toggle("active", isAct);
+    }
+
+    if (tabName === "logs" && !state.logsLoadedOnce) {
+      loadLogs(true, false);
+    } else if (tabName === "payroll" && !state.payrollLoadedOnce) {
+      loadPayroll(false);
+    } else if (tabName === "expenses" && !state.expensesLoadedOnce) {
+      loadExpenses(false);
+    }
+  }
+
+  async function refreshAll() {
+    const btn = $("btn-refresh");
+    if (btn) btn.disabled = true;
+    const okDash = await loadDashboard(false);
+    if (okDash) {
+      const tasks = [loadLogs(true, true), loadPayroll(true), loadExpenses(true)];
+      await Promise.all(tasks);
+      showToast("\u0110\u00e3 c\u1eadp nh\u1eadt d\u1eef li\u1ec7u m\u1edbi nh\u1ea5t.", "ok");
+    }
+    if (btn) btn.disabled = false;
+  }
+
+  // ==================== EVENT BINDING ====================
+  function bindEvents() {
+    // Auth submit
+    const authSubmit = $("btn-auth-submit");
+    if (authSubmit) {
+      authSubmit.addEventListener("click", function () {
+        validateAndConnect($("auth-url").value, $("auth-key").value, false);
+      });
+    }
+    const authKey = $("auth-key");
+    if (authKey) {
+      authKey.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          validateAndConnect($("auth-url").value, authKey.value, false);
+        }
+      });
+    }
+
+    // Header actions
+    const btnRefresh = $("btn-refresh");
+    if (btnRefresh) btnRefresh.addEventListener("click", refreshAll);
+
+    const btnOpenSettings = $("btn-open-settings");
+    if (btnOpenSettings) btnOpenSettings.addEventListener("click", openSettingsModal);
+
+    // Bottom nav
+    const bottomNav = $("bottom-nav");
+    if (bottomNav) {
+      bottomNav.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-tab]");
+        if (!btn) return;
+        switchTab(btn.getAttribute("data-tab"));
+      });
+    }
+
+    // Tab 1 delegated actions
+    const todayAlerts = $("today-alerts");
+    if (todayAlerts) {
+      todayAlerts.addEventListener("click", function (ev) {
+        const el = ev.target.closest("[data-action]");
+        if (!el) return;
+        const action = el.getAttribute("data-action");
+        if (action === "name-card") {
+          openStaffModal(el.getAttribute("data-uid"), true);
+        } else if (action === "manual-for") {
+          openManualModal(el.getAttribute("data-uid"));
+        } else if (action === "approve-photo") {
+          approvePhotoOptimistic(el.getAttribute("data-event-id"));
+        } else if (action === "open-lightbox") {
+          openLightbox(el.getAttribute("data-event-id"));
+        }
+      });
+    }
+
+    // Tab 2 filters & actions
+    const logFilters = $("log-filters");
+    if (logFilters) {
+      logFilters.addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-filter]");
+        if (!chip) return;
+        state.logFilter = chip.getAttribute("data-filter") || "all";
+        const allChips = logFilters.querySelectorAll(".chip");
+        for (let i = 0; i < allChips.length; i++) {
+          const isAct = allChips[i] === chip;
+          allChips[i].classList.toggle("is-active", isAct);
+          allChips[i].classList.toggle("active", isAct);
+        }
+        renderLogs();
+      });
+    }
+
+    const logStaffFilter = $("log-staff-filter");
+    if (logStaffFilter) {
+      logStaffFilter.addEventListener("change", function () {
+        state.logStaffUid = String(logStaffFilter.value || "").trim().toUpperCase();
+        renderLogs();
+      });
+    }
+
+    const btnOpenManual = $("btn-open-manual");
+    if (btnOpenManual) {
+      btnOpenManual.addEventListener("click", function () {
+        openManualModal("");
+      });
+    }
+
+    const logList = $("log-list");
+    if (logList) {
+      logList.addEventListener("click", function (ev) {
+        const card = ev.target.closest("[data-action='open-lightbox']");
+        if (!card) return;
+        openLightbox(card.getAttribute("data-event-id"));
+      });
+    }
+
+    const btnMoreLogs = $("btn-load-more-logs");
+    if (btnMoreLogs) {
+      btnMoreLogs.addEventListener("click", function () {
+        loadLogs(false, false);
+      });
+    }
+
+    // Tab 3 segmented control & lists
+    const segPayroll = $("seg-payroll");
+    if (segPayroll) {
+      segPayroll.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-mode]");
+        if (!btn) return;
+        state.payrollMode = btn.getAttribute("data-mode") || "payroll";
+        const allSegs = segPayroll.querySelectorAll(".seg-btn");
+        for (let i = 0; i < allSegs.length; i++) {
+          const isAct = allSegs[i] === btn;
+          allSegs[i].classList.toggle("is-active", isAct);
+          allSegs[i].classList.toggle("active", isAct);
+        }
+        renderPayroll();
+      });
+    }
+
+    const btnAddStaff = $("btn-open-add-staff");
+    if (btnAddStaff) {
+      btnAddStaff.addEventListener("click", function () {
+        openStaffModal("", false);
+      });
+    }
+
+    const payrollList = $("payroll-list");
+    if (payrollList) {
+      payrollList.addEventListener("click", function (ev) {
+        const card = ev.target.closest("[data-action='open-payslip']");
+        if (!card) return;
+        openPayslip(card.getAttribute("data-uid"));
+      });
+    }
+
+    const staffList = $("staff-list");
+    if (staffList) {
+      staffList.addEventListener("click", function (ev) {
+        const card = ev.target.closest("[data-action='open-staff']");
+        if (!card) return;
+        openStaffModal(card.getAttribute("data-uid"), false);
+      });
+    }
+
+    // Tab 4 expenses
+    const btnOpenExpense = $("btn-open-expense");
+    if (btnOpenExpense) btnOpenExpense.addEventListener("click", openExpenseModal);
+
+    const expList = $("expense-list");
+    if (expList) {
+      expList.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-action='approve-expense']");
+        if (!btn) return;
+        approveExpenseOptimistic(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
+      });
+    }
+
+    // Modal backdrop & close buttons
+    const backdrop = $("modal-backdrop");
+    if (backdrop) {
+      backdrop.addEventListener("click", function () {
+        closeModal();
+      });
+    }
+
+    document.addEventListener("click", function (ev) {
+      const closeBtn = ev.target.closest("[data-close-modal]");
+      if (!closeBtn) return;
+      const sheet = closeBtn.closest(".bottom-sheet");
+      closeModal(sheet ? sheet.id : undefined);
+    });
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && state.modalStack.length > 0) {
+        closeModal();
+      }
+    });
+
+    // Modal actions
+    $("btn-save-manual").addEventListener("click", submitManualCheckin);
+    $("btn-lb-approve").addEventListener("click", function () {
+      if (state.lightboxEventId) approvePhotoOptimistic(state.lightboxEventId);
+    });
+    $("btn-lb-delete").addEventListener("click", deleteLogFromLightbox);
+
+    $("btn-ps-copy-zalo").addEventListener("click", copyPayslipZalo);
+    $("btn-ps-toggle-paid").addEventListener("click", togglePaidOptimistic);
+    $("btn-ps-add-adj").addEventListener("click", function () {
+      openAdjModal(state.payslipUid);
+    });
+
+    $("btn-save-adj").addEventListener("click", submitAdjustment);
+
+    $("stf-avatar-input").addEventListener("change", async function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      try {
+        const dataUri = await compressAvatarFile(file);
+        state.pendingAvatarB64 = dataUri;
+        $("stf-avatar-preview").setAttribute("src", dataUri);
+        showToast("\u0110\u00e3 n\u00e9n \u1ea3nh \u0111\u1ea1i di\u1ec7n s\u1eb5n s\u00e0ng l\u01b0u.", "ok");
+      } catch (err) {
+        ev.target.value = "";
+        showToast(err && err.message ? err.message : "Kh\u00f4ng x\u1eed l\u00fd \u0111\u01b0\u1ee3c \u1ea3nh.", "err");
+      }
+    });
+
+    $("btn-save-staff").addEventListener("click", submitSaveStaff);
+    $("btn-open-replace-card").addEventListener("click", openReplaceCardModal);
+    $("btn-confirm-replace").addEventListener("click", submitReplaceCard);
+
+    $("btn-save-expense").addEventListener("click", submitExpense);
+
+    $("btn-save-settings").addEventListener("click", saveSettings);
+    $("btn-prune-images").addEventListener("click", function () {
+      runMaintenance(
+        "prune",
+        "D\u1ecdn c\u00e1c \u1ea3nh ch\u1ea5m c\u00f4ng qu\u00e1 h\u1ea1n? Gi\u1edd c\u00f4ng, b\u1ea3ng l\u01b0\u01a1ng v\u00e0 \u1ea3nh g\u1ed1c nh\u00e2n vi\u00ean v\u1eabn gi\u1eef nguy\u00ean.",
+        "btn-prune-images"
+      );
+    });
+    $("btn-archive-period").addEventListener("click", function () {
+      runMaintenance(
+        "archive",
+        "Ch\u1ed1t v\u00e0 sao l\u01b0u k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i sang tab L\u01b0u_BL & L\u01b0u_NK? D\u00f2ng nh\u1eadt k\u00fd qu\u00e1 c\u0169 (>40 ng\u00e0y tr\u01b0\u1edbc k\u1ef3) s\u1ebd \u0111\u01b0\u1ee3c d\u1ecdn b\u1edbt.",
+        "btn-archive-period"
+      );
+    });
+    $("btn-repair-formulas").addEventListener("click", function () {
+      runMaintenance(
+        "repair",
+        "Kh\u00f4i ph\u1ee5c giao di\u1ec7n v\u00e0 c\u00f4ng th\u1ee9c c\u1ea3 5 tab trong Google Sheets?",
+        "btn-repair-formulas"
+      );
+    });
+    $("btn-rotate-key").addEventListener("click", rotateAdminKey);
+    $("btn-copy-new-key").addEventListener("click", async function () {
+      const codeEl = document.querySelector("#set-new-key-box [data-new-key-text]");
+      const txt = codeEl ? String(codeEl.textContent || "").trim() : "";
+      if (!txt) return;
+      const ok = await copyTextSafe(txt);
+      showToast(ok ? "\u0110\u00e3 sao ch\u00e9p m\u00e3 kh\u00f3a m\u1edbi." : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c, h\u00e3y ch\u1ecdn v\u00e0 copy th\u1ee7 c\u00f4ng.", ok ? "ok" : "err");
+    });
+    $("btn-logout").addEventListener("click", logout);
+
+    // Online/offline live header dot
+    window.addEventListener("online", renderHeader);
+    window.addEventListener("offline", renderHeader);
+  }
+
+  // ==================== BOOTSTRAP ====================
+  async function init() {
+    populateBankSelect();
+    bindEvents();
+
+    // Step 1: Check QR #cfg=... and IMMEDIATELY strip hash before any network call
+    const qrCfg = extractAndStripCfgHash();
+    if (qrCfg) {
+      if (qrCfg.error) {
+        showAuthScreen(qrCfg.error);
+        return;
+      }
+      await validateAndConnect(qrCfg.url, qrCfg.key, true);
+      return;
+    }
+
+    // Step 2: Check cached credentials in localStorage
+    let savedUrl = "";
+    let savedKey = "";
+    try {
+      savedUrl = String(localStorage.getItem(LS.URL) || "").trim();
+      savedKey = String(localStorage.getItem(LS.KEY) || "").trim();
+    } catch (e) {}
+
+    if (!isValidHttpUrl(savedUrl) || !savedKey) {
+      showAuthScreen("");
+      return;
+    }
+
+    state.url = savedUrl;
+    state.key = savedKey;
+
+    // Hydrate lightweight metadata cache for instant paint if available
+    const cachedDash = readJsonCache(LS.CACHE_DASH);
+    const cachedLogs = readJsonCache(LS.CACHE_LOGS);
+    const cachedPayroll = readJsonCache(LS.CACHE_PAYROLL);
+    const cachedExp = readJsonCache(LS.CACHE_EXPENSES);
+
+    if (cachedDash) {
+      state.dashboard = cachedDash;
+      populateStaffSelects();
+      renderHeader();
+      renderToday();
+    }
+    if (cachedLogs && Array.isArray(cachedLogs.items)) {
+      state.logs = cachedLogs.items;
+      state.logsOffset = state.logs.length;
+      state.logsTotal = Number(cachedLogs.totalRows) || state.logs.length;
+      state.logsHasMore = Boolean(cachedLogs.hasMore);
+      renderLogs();
+    }
+    if (cachedPayroll) {
+      state.payroll = cachedPayroll;
+      populateStaffSelects();
+      renderPayroll();
+    }
+    if (cachedExp) {
+      state.expenses = cachedExp;
+      renderExpenses();
+    }
+
+    // Verify credentials against backend (keeps app-shell hidden if unauthorized)
+    const dashRes = await callApi("appGetDashboard", {});
+    if (!dashRes.ok) {
+      if (dashRes.code === "UNAUTHORIZED") {
+        showAuthScreen(dashRes.message);
+        return;
+      }
+      // If offline/network blip AND we have cached dashboard, let user view cache safely
+      if (cachedDash) {
+        showAppShell();
+        showToast(dashRes.message + " \u0110ang hi\u1ec3n th\u1ecb d\u1eef li\u1ec7u \u0111\u00e3 l\u01b0u.", "err");
+        return;
+      }
+      showAuthScreen(dashRes.message);
+      return;
+    }
+
+    applyDashboardData(dashRes.data);
+    showAppShell();
+
+    Promise.all([
+      loadLogs(true, true),
+      loadPayroll(true),
+      loadExpenses(true)
+    ]);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
