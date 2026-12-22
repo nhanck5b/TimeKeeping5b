@@ -711,9 +711,7 @@
 
     applyDashboardData(res.data);
     showAppShell();
-    if (isQrFlow) {
-      showToast("\u0110\u00e3 k\u1ebft n\u1ed1i v\u00e0o qu\u00e1n " + (res.data.storeName || ""), "ok");
-    }
+    showToast("\u0110\u00e3 k\u1ebft n\u1ed1i & l\u01b0u phi\u00ean tr\u00ean m\u00e1y n\u00e0y", "ok");
 
     // Background load remaining tabs
     Promise.all([
