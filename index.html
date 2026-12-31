@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=209">
+  <link rel="stylesheet" href="style.css?v=210">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -205,6 +205,19 @@
         <span>Máy chấm công chưa gửi dữ liệu hơn 24 giờ. Hãy kiểm tra nguồn điện và Wi-Fi tại quán.</span>
       </div>
 
+      <!-- iOS PWA install hint banner (shown once on non-standalone iPhone/iPad Safari) -->
+      <div id="banner-ios-pwa" class="banner-info" role="status" hidden>
+        <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 16v-4"></path>
+          <path d="M12 8h.01"></path>
+        </svg>
+        <span>Mẹo iPhone: bấm <strong>Chia sẻ &rarr; Thêm vào Màn hình chính</strong> để giữ đăng nhập vĩnh viễn.</span>
+        <button id="btn-close-ios-hint" type="button" class="banner-close-btn" aria-label="Ẩn mẹo">
+          <svg viewBox="0 0 24 24" class="icon icon-xs"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+
       <!-- Main scrollable viewport -->
       <main class="app-main">
 
@@ -328,6 +341,20 @@
               </svg>
               <span>Thêm nhân viên</span>
             </button>
+          </div>
+
+          <!-- Expired payroll period reminder -->
+          <div id="banner-period-expired" class="banner-period" role="status" hidden>
+            <div class="banner-period-copy">
+              <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                <path d="M8 2v4"></path>
+                <path d="M16 2v4"></path>
+                <path d="M3 10h18"></path>
+              </svg>
+              <span id="banner-period-text">Kỳ lương đã kết thúc.</span>
+            </div>
+            <button id="btn-banner-archive" type="button" class="btn btn-accent btn-xs">Chốt kỳ &amp; sang tháng mới</button>
           </div>
 
           <article class="card hero-card">
@@ -496,6 +523,22 @@
                     </div>
                   </details>
 
+                  <div class="settings-action-card settings-inline-action">
+                    <button id="btn-open-pay-rules" type="button" class="action-row">
+                      <span class="action-icon action-icon-blue" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" class="icon icon-sm">
+                          <circle cx="12" cy="12" r="9"></circle>
+                          <path d="M12 7v5l3 2"></path>
+                        </svg>
+                      </span>
+                      <span class="action-copy">
+                        <span class="action-title">Quy tắc lương (OT &bull; Lễ &bull; Phạt trễ)</span>
+                        <span id="pay-rules-summary" class="action-desc">Đang tắt &bull; Chỉ tính giờ &times; đơn giá</span>
+                      </span>
+                      <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                  </div>
+
                   <button id="btn-save-settings" type="button" class="btn btn-accent btn-lg btn-block">
                     <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
                       <path d="m5 13 4 4L19 7"></path>
@@ -548,7 +591,7 @@
                     </span>
                     <span class="action-copy">
                       <span class="action-title">Dọn ảnh quá hạn</span>
-                      <span class="action-desc">Giữ bảng tính luôn nhẹ</span>
+                      <span id="set-prune-desc" class="action-desc">Giữ bảng tính luôn nhẹ</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
@@ -660,6 +703,24 @@
                     <span class="action-copy">
                       <span class="action-title">Reset trắng toàn bộ</span>
                       <span class="action-desc">Xóa sạch cả nhân viên (nhập XOA)</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+
+                <div class="settings-group-title">Hỗ trợ &amp; hướng dẫn</div>
+                <div class="settings-action-card">
+                  <button id="btn-open-support" type="button" class="action-row">
+                    <span class="action-icon action-icon-blue" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"></path>
+                        <path d="M12 17h.01"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Hỗ trợ, hỏi đáp &amp; liên hệ</span>
+                      <span class="action-desc">Đổi Wi-Fi, ý nghĩa đèn &amp; liên hệ kỹ thuật</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
@@ -830,6 +891,15 @@
           <label class="field">
             <span class="field-label">Giờ chấm công mới</span>
             <input id="lb-edit-time" class="input tabular" type="datetime-local">
+          </label>
+          <div id="lb-reason-chips" class="reason-chips">
+            <button type="button" class="reason-chip" data-edit-reason="Mất điện/mạng">Mất điện/mạng</button>
+            <button type="button" class="reason-chip" data-edit-reason="Quên quẹt thẻ">Quên quẹt thẻ</button>
+            <button type="button" class="reason-chip" data-edit-reason="Đổi ca">Đổi ca</button>
+          </div>
+          <label class="field">
+            <span class="field-label">Lý do sửa (bắt buộc để minh bạch)</span>
+            <input id="lb-edit-reason" class="input" type="text" maxlength="100" placeholder="Ví dụ: Quên quẹt lúc ra ca">
           </label>
           <div class="btn-row-2">
             <button id="btn-lb-edit-cancel" type="button" class="btn btn-secondary btn-sm">Hủy</button>
@@ -1015,6 +1085,7 @@
         <label class="field">
           <span class="field-label">Lương mỗi giờ (VNĐ)</span>
           <input id="stf-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000" placeholder="25000">
+          <span class="field-hint">Áp dụng cả kỳ hiện tại; tăng lương giữa kỳ nên cộng bù ở mục Thưởng.</span>
         </label>
 
         <div class="sheet-divider"></div>
@@ -1040,6 +1111,14 @@
             <path d="M4 17h12"></path>
           </svg>
           <span>Đổi mã thẻ (mất thẻ / cấp mới)</span>
+        </button>
+
+        <button id="btn-reclaim-card" type="button" class="btn btn-secondary btn-block" hidden>
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+            <path d="M3 10h18"></path>
+          </svg>
+          <span>Thu hồi thẻ để cấp người mới</span>
         </button>
 
         <button id="btn-delete-staff" type="button" class="btn btn-danger-soft btn-block" hidden>
@@ -1209,11 +1288,180 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: QUY TẮC LƯƠNG (OT / LỄ / PHẠT TRỄ) ==================== -->
+    <div id="modal-pay-rules" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-pay-rules-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-pay-rules-title" class="sheet-title">Quy tắc lương tự động</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <p class="sheet-desc">Bật mục nào thì tính thêm mục đó. Mọi hệ số đều tự chỉnh tay, tách dòng rõ ràng trên phiếu lương và file Excel.</p>
+
+        <div class="pr-card">
+          <label class="switch-row">
+            <div>
+              <span class="switch-label">Tăng ca (OT)</span>
+              <span class="switch-hint">Nhân hệ số cho phần giờ vượt chuẩn ca</span>
+            </div>
+            <input id="pr-ot-en" class="switch-input" type="checkbox">
+          </label>
+          <div id="pr-ot-body" class="pr-body form-stack" hidden>
+            <div class="form-row-2">
+              <label class="field">
+                <span class="field-label">Làm quá (giờ/ca)</span>
+                <input id="pr-ot-after" class="input tabular" type="number" inputmode="decimal" min="0.5" max="24" step="0.5">
+              </label>
+              <label class="field">
+                <span class="field-label">Hệ số OT (&times;)</span>
+                <input id="pr-ot-mult" class="input tabular" type="number" inputmode="decimal" min="1" max="5" step="0.1">
+              </label>
+            </div>
+            <div id="pr-ot-preview" class="pr-preview"></div>
+          </div>
+        </div>
+
+        <div class="pr-card">
+          <label class="switch-row">
+            <div>
+              <span class="switch-label">Phạt đi trễ tự động</span>
+              <span class="switch-hint">Chỉ tính khi đã vượt mức trễ cho phép</span>
+            </div>
+            <input id="pr-late-en" class="switch-input" type="checkbox">
+          </label>
+          <div id="pr-late-body" class="pr-body form-stack" hidden>
+            <div id="seg-pr-late-mode" class="segmented" role="tablist" aria-label="Cách tính phạt đi trễ">
+              <button type="button" class="seg-btn is-active" data-late-mode="per_time">Theo lần trễ</button>
+              <button type="button" class="seg-btn" data-late-mode="per_min">Theo phút trễ</button>
+            </div>
+            <div class="form-row-2">
+              <label class="field">
+                <span id="pr-late-amt-label" class="field-label">Mức phạt (VNĐ)</span>
+                <input id="pr-late-amt" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
+              </label>
+              <label class="field">
+                <span class="field-label">Trần tối đa/ca (0 = tắt)</span>
+                <input id="pr-late-max" class="input tabular" type="number" inputmode="numeric" min="0" step="5000">
+              </label>
+            </div>
+            <div id="pr-late-preview" class="pr-preview"></div>
+          </div>
+        </div>
+
+        <div class="pr-card form-stack">
+          <div class="pr-head-row">
+            <div>
+              <span class="switch-label">Chủ Nhật &amp; ngày lễ</span>
+              <span class="switch-hint">Tự nhân hệ số cho cả ca trong ngày đó</span>
+            </div>
+          </div>
+          <label class="field">
+            <span class="field-label">Hệ số Chủ Nhật (1 = không nhân)</span>
+            <input id="pr-sun-mult" class="input tabular" type="number" inputmode="decimal" min="1" max="5" step="0.1">
+          </label>
+          <div class="shifts-head">
+            <span class="field-label">Ngày đặc biệt / Lễ Tết</span>
+            <div class="btn-group-inline">
+              <button id="btn-preset-vn-holidays" type="button" class="btn btn-secondary btn-xs">+ Lễ VN</button>
+              <button id="btn-add-special-day" type="button" class="btn btn-secondary btn-xs">+ Thêm ngày</button>
+            </div>
+          </div>
+          <div id="pr-special-list" class="shifts-list"></div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
+        <button id="btn-save-pay-rules" type="button" class="btn btn-primary">Lưu quy tắc lương</button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: HỖ TRỢ, HỎI ĐÁP & LIÊN HỆ ==================== -->
+    <div id="modal-support" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-support-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-support-title" class="sheet-title">Hỗ trợ &amp; hỏi đáp nhanh</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div id="sup-contact-card" class="support-contact-card"></div>
+
+        <button id="btn-copy-diag-msg" type="button" class="btn btn-secondary btn-block">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="9" y="9" width="11" height="11" rx="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span>Chép thông số máy gửi kỹ thuật</span>
+        </button>
+
+        <div class="section-mini-title">Câu hỏi thường gặp</div>
+
+        <details class="faq-item">
+          <summary class="faq-summary">
+            <span>Cách đổi Wi-Fi hoặc mật khẩu Wi-Fi quán</span>
+            <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <div class="faq-body">Giữ nút nhỏ bên hông máy khoảng 3 giây đến khi đèn chuyển tím. Dùng điện thoại kết nối Wi-Fi <strong>5B-Setup-XXXX</strong>, mở trình duyệt vào <strong>192.168.4.1</strong> để chọn Wi-Fi mới và bấm Lưu.</div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">
+            <span>Ý nghĩa các màu đèn trên máy chấm công</span>
+            <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <div class="faq-body"><strong>Xanh ngọc dịu:</strong> sẵn sàng, online bình thường. <strong>Vàng:</strong> mất Wi-Fi (máy vẫn lưu tạm và tự gửi bù khi có mạng). <strong>Tím nháy:</strong> đang mở chế độ nạp thẻ nhân viên mới 30 giây. <strong>Xanh lá + 2 bíp:</strong> hợp lệ. <strong>Đỏ:</strong> thẻ chưa đăng ký hoặc không hợp lệ.</div>
+        </details>
+
+        <details class="faq-item">
+          <summary class="faq-summary">
+            <span>Giữ đăng nhập lâu dài trên iPhone / iPad</span>
+            <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <div class="faq-body">Safari thường tự xóa phiên sau 7 ngày không mở. Hãy bấm nút <strong>Chia sẻ &rarr; Thêm vào Màn hình chính</strong> để mở như app thật và giữ đăng nhập ổn định.</div>
+        </details>
+
+        <details id="sup-edit-details" class="settings-advanced">
+          <summary class="settings-advanced-summary">
+            <span>Cập nhật thông tin liên hệ hỗ trợ</span>
+            <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </summary>
+          <div class="settings-advanced-body form-stack">
+            <label class="field">
+              <span class="field-label">Tên đơn vị / kỹ thuật viên</span>
+              <input id="sup-name" class="input" type="text" maxlength="80" placeholder="Kỹ thuật Máy Chấm Công 5B">
+            </label>
+            <div class="form-row-2">
+              <label class="field">
+                <span class="field-label">Hotline</span>
+                <input id="sup-phone" class="input tabular" type="tel" maxlength="24" placeholder="09xx xxx xxx">
+              </label>
+              <label class="field">
+                <span class="field-label">Zalo (SĐT hoặc ID)</span>
+                <input id="sup-zalo" class="input" type="text" maxlength="40" placeholder="09xxxxxxxx">
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">Giờ hỗ trợ</span>
+              <input id="sup-hours" class="input" type="text" maxlength="60" placeholder="08:00 – 21:00 hằng ngày">
+            </label>
+            <label class="field">
+              <span class="field-label">Ghi chú bảo hành / kênh hỗ trợ</span>
+              <input id="sup-note" class="input" type="text" maxlength="200" placeholder="Ví dụ: Bảo hành phần cứng 12 tháng">
+            </label>
+            <button id="btn-save-support" type="button" class="btn btn-primary btn-block">Lưu thông tin liên hệ</button>
+          </div>
+        </details>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast-box" class="toast-box" aria-live="polite" aria-atomic="true"></div>
 
   </div>
 
-  <script src="app.js?v=209" defer></script>
+  <script src="app.js?v=210" defer></script>
 </body>
 </html>

@@ -3244,3 +3244,228 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
     max-width: 1200px;
   }
 }
+
+/* ==================== COMMERCIAL RESILIENCE, PAY RULES & SUPPORT ==================== */
+.banner-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.16);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.banner-info .icon {
+  flex-shrink: 0;
+}
+
+.banner-info > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.banner-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.banner-close-btn:active {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.banner-period {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.banner-period-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.banner-period-copy .icon {
+  flex-shrink: 0;
+}
+
+.settings-inline-action {
+  box-shadow: none;
+}
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reason-chip {
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reason-chip:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.log-tag-edited {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.log-tag-est {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+}
+
+.pr-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--surface-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-body {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.pr-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pr-preview {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.special-day-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) 62px 34px;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 400px) {
+  .special-day-row {
+    grid-template-columns: minmax(0, 1fr) 68px 34px;
+  }
+  .special-day-row > input[data-sd-field="date"] {
+    grid-column: 1 / -1;
+  }
+}
+
+.support-contact-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.support-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.support-meta {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.support-cta-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.faq-item {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 2px 12px;
+}
+
+.faq-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.faq-summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-item[open] .adv-chev {
+  transform: rotate(180deg);
+}
+
+.faq-body {
+  padding: 2px 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

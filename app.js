@@ -18,7 +18,8 @@
     CACHE_DASH: "mcc5b_cache_dashboard",
     CACHE_LOGS: "mcc5b_cache_logs",
     CACHE_PAYROLL: "mcc5b_cache_payroll",
-    THEME: "mcc5b_theme"
+    THEME: "mcc5b_theme",
+    IOS_HINT: "mcc5b_ios_hint_v1"
   };
 
   const ALL_LS_KEYS = [
@@ -102,6 +103,7 @@
     pendingAvatarB64: null,
     pendingStoreLogoB64: undefined,
     draftShifts: [],
+    draftPayRules: null,
     settingsDirty: false,
     isRotatingKey: false,
     lastRotatedKey: "",
@@ -1342,7 +1344,9 @@
 
         const subParts = '<span class="log-time tabular">' + escHtml(timeText) + "</span>" +
           (typeText ? '<span class="log-type-tag">' + escHtml(typeText) + "</span>" : "") +
-          (hoursText ? '<span class="log-hours tabular">' + escHtml(hoursText) + "</span>" : "");
+          (hoursText ? '<span class="log-hours tabular">' + escHtml(hoursText) + "</span>" : "") +
+          (it.edited ? '<span class="log-tag-edited">\u0110\u00e3 s\u1eeda gi\u1edd</span>' : "") +
+          (it.estimatedTime ? '<span class="log-tag-est">Gi\u1edd \u01b0\u1edbc t\u00ednh</span>' : "");
 
         html += '<div class="item-card log-card is-clickable" data-action="open-lightbox" data-event-id="' + escHtml(it.eventId) + '">' +
           mediaHtml +
@@ -1496,7 +1500,9 @@
     const hasFlag = Boolean(rec.flag && !rec.approved);
     const editBox = $("lb-edit-box");
     const editTimeEl = $("lb-edit-time");
+    const editReasonEl = $("lb-edit-reason");
     if (editBox) editBox.hidden = true;
+    if (editReasonEl) editReasonEl.value = "";
     if (editTimeEl && rec.tsIso) {
       const p = getPartsGmt7(new Date(rec.tsIso));
       editTimeEl.value = p ? (p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute) : "";
@@ -1510,7 +1516,11 @@
     const timeText = rec.tsIso ? formatDisplayDateTime(rec.tsIso) : (rec.time || "--");
     const pill = statusPillInfo(rec.status || (hasFlag ? "C\u1ea7n ki\u1ec3m tra" : "--"), rec.flag, rec.approved);
     let initNote = "";
-    if (rec.note) {
+    if (rec.edited && rec.note) {
+      initNote = "L\u1ecbch s\u1eed s\u1eeda gi\u1edd: " + rec.note;
+    } else if (rec.estimatedTime) {
+      initNote = "Gi\u1edd \u01b0\u1edbc t\u00ednh do m\u1ea5t \u0111i\u1ec7n/m\u1ea1ng l\u00fac qu\u1eb9t \u2014 h\u00e3y ki\u1ec3m tra v\u00e0 b\u1ea5m S\u1eeda gi\u1edd n\u1ebfu c\u1ea7n.";
+    } else if (rec.note) {
       initNote = "Ghi ch\u00fa: " + rec.note;
     } else if (shouldFetchImg) {
       initNote = "\u0110ang t\u1ea3i \u1ea3nh ch\u1ea5m c\u00f4ng...";
@@ -1644,11 +1654,17 @@
       showToast("Vui l\u00f2ng ch\u1ecdn ng\u00e0y gi\u1edd h\u1ee3p l\u1ec7.", "err");
       return;
     }
+    const reason = $("lb-edit-reason") ? String($("lb-edit-reason").value || "").trim() : "";
+    if (reason.length < 2) {
+      showToast("Vui l\u00f2ng nh\u1eadp l\u00fd do s\u1eeda gi\u1edd \u0111\u1ec3 \u0111\u1ea3m b\u1ea3o minh b\u1ea1ch.", "warn");
+      if ($("lb-edit-reason")) $("lb-edit-reason").focus();
+      return;
+    }
     const btn = $("btn-lb-edit-save");
     state.busy.add("edit_log_" + id);
     if (btn) btn.disabled = true;
 
-    const res = await callApi("appEditLogTime", { eventId: id, isoTime: isoTime });
+    const res = await callApi("appEditLogTime", { eventId: id, isoTime: isoTime, note: reason });
     state.busy.delete("edit_log_" + id);
     if (btn) btn.disabled = false;
 
@@ -1803,6 +1819,18 @@
 
     if (!p) return;
 
+    // Expired payroll period reminder banner
+    const expBanner = $("banner-period-expired");
+    const expText = $("banner-period-text");
+    if (expBanner && state.dashboard && state.dashboard.periodEnd) {
+      const todayYmd = getTodayYmdGmt7();
+      const isExpired = todayYmd > String(state.dashboard.periodEnd);
+      expBanner.hidden = !isExpired;
+      if (isExpired && expText) {
+        expText.textContent = "K\u1ef3 l\u01b0\u01a1ng \u0111\u00e3 k\u1ebft th\u00fac ng\u00e0y " + formatDisplayDate(state.dashboard.periodEnd) + ".";
+      }
+    }
+
     if (periodEl) periodEl.textContent = p.periodLabel ? ("K\u1ef3 " + p.periodLabel) : "K\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i";
     if (totalEl) totalEl.textContent = formatVnd(p.totalPayroll || 0);
     if (progressEl) {
@@ -1913,7 +1941,10 @@
     state.payslipUid = item.uid;
 
     const storeName = (state.dashboard && state.dashboard.storeName) ? state.dashboard.storeName : "5B Ch\u1ea5m C\u00f4ng";
-    const basePay = Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
+    const basePay = item.basePay !== undefined ? Math.round(Number(item.basePay) || 0) : Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
+    const otPay = Math.round(Number(item.otPay) || 0);
+    const holidayPay = Math.round(Number(item.holidayPay) || 0);
+    const autoLatePen = Math.round(Number(item.autoLatePen) || 0);
     const adjTotal = Math.round(Number(item.adjTotal) || 0);
     const netPay = Math.round(Number(item.netPay) || 0);
 
@@ -1926,6 +1957,16 @@
         if (item.missingCount > 0) parts.push("Thi\u1ebfu qu\u1eb9t " + item.missingCount + " l\u1ea7n");
         if (item.flagCount > 0) parts.push("C\u1ea7n \u0111\u1ed1i chi\u1ebfu " + item.flagCount + " \u1ea3nh");
         issuesHtml = '<div class="ps-row"><span>L\u01b0u \u00fd</span><strong style="color:#BE123C">' + escHtml(parts.join(" \u2022 ")) + "</strong></div>";
+      }
+      let extraRows = "";
+      if (otPay > 0) {
+        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i t\u0103ng ca (' + escHtml(formatHours(item.otHours)) + ')</span><strong style="color:#047857">+' + escHtml(formatVnd(otPay)) + "</strong></div>";
+      }
+      if (holidayPay > 0) {
+        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i CN / L\u1ec5 (' + escHtml(formatHours(item.holidayHours)) + ')</span><strong style="color:#047857">+' + escHtml(formatVnd(holidayPay)) + "</strong></div>";
+      }
+      if (autoLatePen > 0) {
+        extraRows += '<div class="ps-row"><span>Ph\u1ea1t \u0111i tr\u1ec5 t\u1ef1 \u0111\u1ed9ng</span><strong style="color:#BE123C">-' + escHtml(formatVnd(autoLatePen)) + "</strong></div>";
       }
 
       cardEl.innerHTML =
@@ -1941,6 +1982,7 @@
           '<div class="ps-row"><span>T\u1ed5ng gi\u1edd c\u00f4ng</span><strong>' + escHtml(formatHours(item.hours)) + "</strong></div>" +
           '<div class="ps-row"><span>\u0110\u01a1n gi\u00e1 gi\u1edd</span><strong>' + escHtml(formatVnd(item.wage)) + "/h</strong></div>" +
           '<div class="ps-row"><span>L\u01b0\u01a1ng c\u01a1 b\u1ea3n</span><strong>' + escHtml(formatVnd(basePay)) + "</strong></div>" +
+          extraRows +
           '<div class="ps-row"><span>Th\u01b0\u1edfng / Ph\u1ea1t / \u1ee8ng</span><strong>' + escHtml(formatSignedVnd(adjTotal)) + "</strong></div>" +
           issuesHtml +
         "</div>" +
@@ -2112,7 +2154,7 @@
     const item = findPayrollItem(state.payslipUid);
     if (!item || !state.payroll) return;
     const storeName = (state.dashboard && state.dashboard.storeName) ? state.dashboard.storeName : "5B Cham Cong";
-    const basePay = Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
+    const basePay = item.basePay !== undefined ? Math.round(Number(item.basePay) || 0) : Math.round((Number(item.hours) || 0) * (Number(item.wage) || 0));
     const lines = [
       "PHIEU LUONG - " + storeName.toUpperCase(),
       "Ky: " + (state.payroll.periodLabel || ""),
@@ -2121,9 +2163,12 @@
       "------------------------",
       "Tong gio cong: " + formatHours(item.hours),
       "Don gia: " + formatVnd(item.wage) + "/h",
-      "Luong co ban: " + formatVnd(basePay),
-      "Thuong/Phat/Ung: " + formatSignedVnd(item.adjTotal || 0)
+      "Luong co ban: " + formatVnd(basePay)
     ];
+    if ((Number(item.otPay) || 0) > 0) lines.push("Phu troi OT (" + formatHours(item.otHours) + "): +" + formatVnd(item.otPay));
+    if ((Number(item.holidayPay) || 0) > 0) lines.push("Phu troi CN/Le (" + formatHours(item.holidayHours) + "): +" + formatVnd(item.holidayPay));
+    if ((Number(item.autoLatePen) || 0) > 0) lines.push("Phat di tre tu dong: -" + formatVnd(item.autoLatePen));
+    lines.push("Thuong/Phat/Ung: " + formatSignedVnd(item.adjTotal || 0));
     if (item.lateCount > 0) lines.push("Di tre: " + item.lateCount + " lan");
     if (item.missingCount > 0) lines.push("Thieu quet: " + item.missingCount + " lan");
     lines.push("------------------------");
@@ -2267,6 +2312,7 @@
     const avPreview = $("stf-avatar-preview");
     const avInput = $("stf-avatar-input");
     const repBtn = $("btn-open-replace-card");
+    const reclaimBtn = $("btn-reclaim-card");
     const delBtn = $("btn-delete-staff");
 
     if (avInput) avInput.value = "";
@@ -2280,7 +2326,8 @@
       roleEl.value = existing.role || "";
       wageEl.value = String(existing.wage || 0);
       shiftEl.value = existing.shiftStd || "";
-      statusEl.value = (String(existing.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1)
+      const isInactive = String(existing.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
+      statusEl.value = isInactive
         ? "\u25CF T\u1ea1m ngh\u1ec9"
         : "\u25CF \u0110ang l\u00e0m";
       bankBinEl.value = existing.bankBin || "";
@@ -2289,6 +2336,7 @@
       if (avUri) avPreview.setAttribute("src", avUri);
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = false;
+      if (reclaimBtn) reclaimBtn.hidden = !(isInactive && existing.uid.indexOf("OLD_") !== 0);
       if (delBtn) {
         delBtn.hidden = false;
         delBtn.querySelector("span").textContent = "X\u00f3a nh\u00e2n vi\u00ean";
@@ -2314,6 +2362,7 @@
       if (newAv) avPreview.setAttribute("src", newAv);
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
+      if (reclaimBtn) reclaimBtn.hidden = true;
       if (delBtn) {
         delBtn.hidden = false;
         delBtn.querySelector("span").textContent = "X\u00f3a th\u1ebb n\u00e0y";
@@ -2328,12 +2377,40 @@
       bankAccEl.value = "";
       avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
+      if (reclaimBtn) reclaimBtn.hidden = true;
       if (delBtn) delBtn.hidden = true;
     }
 
     const saveBtn = $("btn-save-staff");
     if (saveBtn) saveBtn.disabled = false;
     openModal("modal-staff");
+  }
+
+  async function reclaimStaffCard() {
+    const uid = cleanUid(state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : ""));
+    if (!uid || uid.indexOf("OLD_") === 0 || state.busy.has("reclaim_" + uid)) return;
+    const msg = "Thu h\u1ed3i th\u1ebb v\u1eadt l\u00fd " + uid + " c\u1ee7a " + getStaffName(uid) + "?\n\n" +
+      "\u2022 B\u1ea3ng l\u01b0\u01a1ng v\u00e0 gi\u1edd c\u00f4ng c\u0169 c\u1ee7a nh\u00e2n vi\u00ean n\u00e0y \u0111\u01b0\u1ee3c chuy\u1ec3n sang m\u00e3 l\u01b0u tr\u1eef ri\u00eang (gi\u1eef nguy\u00ean \u0111\u1ec3 tr\u1ea3 l\u01b0\u01a1ng).\n" +
+      "\u2022 Th\u1ebb v\u1eadt l\u00fd " + uid + " s\u1ebd \u0111\u01b0\u1ee3c gi\u1ea3i ph\u00f3ng ngay \u0111\u1ec3 n\u1ea1p cho nh\u00e2n vi\u00ean m\u1edbi (kh\u00f4ng tr\u1ed9n c\u00f4ng).";
+    if (!window.confirm(msg)) return;
+    const btn = $("btn-reclaim-card");
+    state.busy.add("reclaim_" + uid);
+    if (btn) btn.disabled = true;
+    const res = await callApi("appReclaimCard", { uid: uid });
+    state.busy.delete("reclaim_" + uid);
+    if (btn) btn.disabled = false;
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+    const archUid = res.data && res.data.archivedUid ? res.data.archivedUid : ("OLD_" + uid);
+    if (state.avatarCache[uid]) {
+      state.avatarCache[archUid] = state.avatarCache[uid];
+      delete state.avatarCache[uid];
+    }
+    closeModal("modal-staff");
+    showToast("\u0110\u00e3 thu h\u1ed3i th\u1ebb " + uid + " \u2014 s\u1eb5n s\u00e0ng c\u1ea5p cho ng\u01b0\u1eddi m\u1edbi.", "ok");
+    await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
   }
 
   async function deleteStaff(uidRaw) {
@@ -2669,6 +2746,243 @@
       const codeEl = newKeyBox.querySelector("[data-new-key-text]");
       if (codeEl) codeEl.textContent = state.lastRotatedKey || "";
     }
+    const pruneDesc = $("set-prune-desc");
+    if (pruneDesc && state.dashboard) {
+      pruneDesc.textContent = state.dashboard.autoPruneActive
+        ? "T\u1ef1 \u0111\u1ed9ng d\u1ecdn Ch\u1ee7 Nh\u1eadt 04:00"
+        : "Gi\u1eef b\u1ea3ng t\u00ednh lu\u00f4n nh\u1eb9";
+    }
+    renderPayRulesSummary();
+  }
+
+  // ==================== PAY RULES (OT / LATE PENALTY / HOLIDAYS) ====================
+  function defaultPayRulesObj() {
+    return {
+      otEnabled: false,
+      otAfterHours: 8,
+      otMultiplier: 1.5,
+      latePenEnabled: false,
+      latePenMode: "per_time",
+      latePenAmount: 20000,
+      latePenMaxDay: 50000,
+      sundayMultiplier: 1,
+      specialDays: []
+    };
+  }
+
+  function renderPayRulesSummary() {
+    const el = $("pay-rules-summary");
+    if (!el) return;
+    const pr = (state.dashboard && state.dashboard.payRules) ? state.dashboard.payRules : defaultPayRulesObj();
+    const parts = [];
+    if (pr.otEnabled && Number(pr.otMultiplier) > 1) parts.push("OT \u00d7" + pr.otMultiplier);
+    if (pr.latePenEnabled && Number(pr.latePenAmount) > 0) {
+      parts.push("Tr\u1ec5 " + Math.round(Number(pr.latePenAmount) / 1000) + "k/" + (pr.latePenMode === "per_min" ? "ph\u00fat" : "l\u1ea7n"));
+    }
+    if (Number(pr.sundayMultiplier) > 1) parts.push("CN \u00d7" + pr.sundayMultiplier);
+    if (Array.isArray(pr.specialDays) && pr.specialDays.length > 0) parts.push(pr.specialDays.length + " ng\u00e0y l\u1ec5");
+    el.textContent = parts.length > 0 ? parts.join(" \u2022 ") : "\u0110ang t\u1eaft \u2022 Ch\u1ec9 t\u00ednh gi\u1edd \u00d7 \u0111\u01a1n gi\u00e1";
+  }
+
+  function updatePayRulesPreviews() {
+    const pr = state.draftPayRules;
+    if (!pr) return;
+    const otBody = $("pr-ot-body");
+    if (otBody) otBody.hidden = !pr.otEnabled;
+    const otPrev = $("pr-ot-preview");
+    if (otPrev) {
+      const sampleBase = 25000;
+      const aft = Number(pr.otAfterHours) || 8;
+      const mul = Number(pr.otMultiplier) || 1.5;
+      const extra = Math.round(sampleBase * Math.max(0, mul - 1));
+      otPrev.textContent = "V\u00ed d\u1ee5: L\u01b0\u01a1ng 25.000\u0111/h, l\u00e0m " + (aft + 2) + "h \u2192 2h v\u01b0\u1ee3t c\u1ed9ng th\u00eam " + formatVnd(extra * 2) + ".";
+    }
+    const lateBody = $("pr-late-body");
+    if (lateBody) lateBody.hidden = !pr.latePenEnabled;
+    const amtLbl = $("pr-late-amt-label");
+    if (amtLbl) amtLbl.textContent = pr.latePenMode === "per_min" ? "M\u1ee9c ph\u1ea1t / ph\u00fat (VN\u0110)" : "M\u1ee9c ph\u1ea1t / l\u1ea7n (VN\u0110)";
+    const latePrev = $("pr-late-preview");
+    if (latePrev) {
+      const amt = Math.round(Number(pr.latePenAmount) || 0);
+      const maxD = Math.round(Number(pr.latePenMaxDay) || 0);
+      let sample = pr.latePenMode === "per_min" ? (15 * amt) : amt;
+      if (maxD > 0) sample = Math.min(sample, maxD);
+      latePrev.textContent = pr.latePenMode === "per_min"
+        ? ("V\u00ed d\u1ee5: Tr\u1ec5 v\u01b0\u1ee3t 15 ph\u00fat \u2192 ph\u1ea1t " + formatVnd(sample) + (maxD > 0 ? (" (tr\u1ea7n " + formatVnd(maxD) + ")") : "") + ".")
+        : ("V\u00ed d\u1ee5: M\u1ed7i ca \u0111i tr\u1ec5 \u2192 ph\u1ea1t " + formatVnd(sample) + ".");
+    }
+  }
+
+  function renderSpecialDaysList() {
+    const listEl = $("pr-special-list");
+    if (!listEl || !state.draftPayRules) return;
+    const days = Array.isArray(state.draftPayRules.specialDays) ? state.draftPayRules.specialDays : [];
+    if (days.length === 0) {
+      listEl.innerHTML = '<div class="field-hint">Ch\u01b0a c\u00f3 ng\u00e0y l\u1ec5 n\u00e0o. B\u1ea5m + L\u1ec5 VN ho\u1eb7c + Th\u00eam ng\u00e0y.</div>';
+      return;
+    }
+    let html = "";
+    for (let i = 0; i < days.length; i++) {
+      const sd = days[i];
+      html += '<div class="special-day-row" data-sd-idx="' + i + '">' +
+        '<input type="date" class="input input-compact tabular" data-sd-field="date" value="' + escHtml(sd.date || "") + '">' +
+        '<input type="text" class="input input-compact" data-sd-field="label" maxlength="40" placeholder="T\u00ean ng\u00e0y l\u1ec5" value="' + escHtml(sd.label || "") + '">' +
+        '<input type="number" class="input input-compact tabular" data-sd-field="mult" min="1" max="5" step="0.1" value="' + escHtml(String(sd.mult || 2)) + '">' +
+        '<button type="button" class="shift-del-btn" data-action="del-sd" data-sd-idx="' + i + '" aria-label="X\u00f3a ng\u00e0y">' + SVG.trash + "</button>" +
+      "</div>";
+    }
+    listEl.innerHTML = html;
+  }
+
+  function openPayRulesModal() {
+    const src = (state.dashboard && state.dashboard.payRules) ? state.dashboard.payRules : defaultPayRulesObj();
+    state.draftPayRules = {
+      otEnabled: Boolean(src.otEnabled),
+      otAfterHours: Number(src.otAfterHours) || 8,
+      otMultiplier: Number(src.otMultiplier) || 1.5,
+      latePenEnabled: Boolean(src.latePenEnabled),
+      latePenMode: src.latePenMode === "per_min" ? "per_min" : "per_time",
+      latePenAmount: Number(src.latePenAmount) || 0,
+      latePenMaxDay: Number(src.latePenMaxDay) || 0,
+      sundayMultiplier: Number(src.sundayMultiplier) || 1,
+      specialDays: Array.isArray(src.specialDays) ? src.specialDays.map(function (d) {
+        return { date: String(d.date || ""), label: String(d.label || ""), mult: Number(d.mult) || 2 };
+      }) : []
+    };
+    const pr = state.draftPayRules;
+    $("pr-ot-en").checked = pr.otEnabled;
+    $("pr-ot-after").value = String(pr.otAfterHours);
+    $("pr-ot-mult").value = String(pr.otMultiplier);
+    $("pr-late-en").checked = pr.latePenEnabled;
+    $("pr-late-amt").value = String(pr.latePenAmount);
+    $("pr-late-max").value = String(pr.latePenMaxDay);
+    $("pr-sun-mult").value = String(pr.sundayMultiplier);
+    const segBtns = $("seg-pr-late-mode") ? $("seg-pr-late-mode").querySelectorAll("[data-late-mode]") : [];
+    for (let i = 0; i < segBtns.length; i++) {
+      const active = segBtns[i].getAttribute("data-late-mode") === pr.latePenMode;
+      segBtns[i].classList.toggle("is-active", active);
+      segBtns[i].classList.toggle("active", active);
+    }
+    updatePayRulesPreviews();
+    renderSpecialDaysList();
+    openModal("modal-pay-rules");
+  }
+
+  async function savePayRules() {
+    if (!state.draftPayRules || state.busy.has("save_pr")) return;
+    const pr = state.draftPayRules;
+    const cleanDays = (pr.specialDays || [])
+      .map(function (d) {
+        return { date: String(d.date || "").trim(), label: String(d.label || "").trim() || "Ng\u00e0y l\u1ec5", mult: Number(d.mult) || 2 };
+      })
+      .filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d.date); });
+    const payload = {
+      otEnabled: Boolean(pr.otEnabled),
+      otAfterHours: Number(pr.otAfterHours) || 8,
+      otMultiplier: Number(pr.otMultiplier) || 1.5,
+      latePenEnabled: Boolean(pr.latePenEnabled),
+      latePenMode: pr.latePenMode === "per_min" ? "per_min" : "per_time",
+      latePenAmount: Math.round(Number(pr.latePenAmount) || 0),
+      latePenMaxDay: Math.round(Number(pr.latePenMaxDay) || 0),
+      sundayMultiplier: Number(pr.sundayMultiplier) || 1,
+      specialDays: cleanDays
+    };
+    const btn = $("btn-save-pay-rules");
+    state.busy.add("save_pr");
+    if (btn) btn.disabled = true;
+    const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: { payRules: payload } });
+    state.busy.delete("save_pr");
+    if (btn) btn.disabled = false;
+    if (!res.ok) { showToast(res.message, "err"); return; }
+    closeModal("modal-pay-rules");
+    showToast("\u0110\u00e3 l\u01b0u quy t\u1eafc l\u01b0\u01a1ng v\u00e0 c\u1eadp nh\u1eadt b\u1ea3ng l\u01b0\u01a1ng.", "ok");
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
+  }
+
+  // ==================== SUPPORT, FAQ & DIAGNOSTICS ====================
+  function renderSupportModal() {
+    const info = (state.dashboard && state.dashboard.supportInfo)
+      ? state.dashboard.supportInfo
+      : { name: "K\u1ef9 thu\u1eadt M\u00e1y Ch\u1ea5m C\u00f4ng 5B", phone: "", zalo: "", hours: "08:00 \u2013 21:00 h\u1eb1ng ng\u00e0y", note: "" };
+    const card = $("sup-contact-card");
+    if (card) {
+      const telClean = String(info.phone || "").replace(/[^\d+]/g, "");
+      const zaloClean = String(info.zalo || "").replace(/[^\dA-Za-z._-]/g, "");
+      let ctas = "";
+      if (telClean || zaloClean) {
+        ctas = '<div class="support-cta-row">' +
+          (telClean ? ('<a class="btn btn-primary btn-sm" href="tel:' + escHtml(telClean) + '">G\u1ecdi ' + escHtml(info.phone) + "</a>") : "") +
+          (zaloClean ? ('<a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" href="https://zalo.me/' + escHtml(encodeURIComponent(zaloClean)) + '">Nh\u1eafn Zalo</a>') : "") +
+        "</div>";
+      }
+      card.innerHTML =
+        '<div class="support-name">' + escHtml(info.name || "K\u1ef9 thu\u1eadt M\u00e1y Ch\u1ea5m C\u00f4ng 5B") + "</div>" +
+        '<div class="support-meta">Gi\u1edd h\u1ed7 tr\u1ee3: ' + escHtml(info.hours || "08:00 \u2013 21:00 h\u1eb1ng ng\u00e0y") + "</div>" +
+        (info.note ? ('<div class="support-meta">' + escHtml(info.note) + "</div>") : "") +
+        (!telClean && !zaloClean ? '<div class="support-meta">Ch\u01b0a \u0111i\u1ec1n S\u0110T/Zalo h\u1ed7 tr\u1ee3. M\u1edf m\u1ee5c "C\u1eadp nh\u1eadt th\u00f4ng tin li\u00ean h\u1ec7 h\u1ed7 tr\u1ee3" b\u00ean d\u01b0\u1edbi \u0111\u1ec3 th\u00eam.</div>' : "") +
+        ctas;
+    }
+    if ($("sup-name")) $("sup-name").value = info.name || "";
+    if ($("sup-phone")) $("sup-phone").value = info.phone || "";
+    if ($("sup-zalo")) $("sup-zalo").value = info.zalo || "";
+    if ($("sup-hours")) $("sup-hours").value = info.hours || "";
+    if ($("sup-note")) $("sup-note").value = info.note || "";
+  }
+
+  function openSupportModal() {
+    renderSupportModal();
+    openModal("modal-support");
+  }
+
+  async function saveSupportInfo() {
+    if (state.busy.has("save_sup")) return;
+    const payload = {
+      supportInfo: {
+        name: String($("sup-name").value || "").trim(),
+        phone: String($("sup-phone").value || "").trim(),
+        zalo: String($("sup-zalo").value || "").trim(),
+        hours: String($("sup-hours").value || "").trim(),
+        note: String($("sup-note").value || "").trim()
+      }
+    };
+    const btn = $("btn-save-support");
+    state.busy.add("save_sup");
+    if (btn) btn.disabled = true;
+    const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: payload });
+    state.busy.delete("save_sup");
+    if (btn) btn.disabled = false;
+    if (!res.ok) { showToast(res.message, "err"); return; }
+    if ($("sup-edit-details")) $("sup-edit-details").open = false;
+    await loadDashboard(true);
+    renderSupportModal();
+    showToast("\u0110\u00e3 l\u01b0u th\u00f4ng tin li\u00ean h\u1ec7 h\u1ed7 tr\u1ee3.", "ok");
+  }
+
+  async function copyDiagForSupport() {
+    const d = state.dashboard || {};
+    const st = d.storageStats || { staffCount: 0, logRows: 0, imgRows: 0 };
+    const txt = [
+      "HO TRO KY THUAT - MAY CHAM CONG 5B",
+      "Quan: " + (d.storeName || "Chua dat ten"),
+      "Ma may: " + (d.deviceId || "Chua ket noi"),
+      "Dong bo cuoi: " + formatRelativeSync(d.lastSyncIso),
+      "Ky luong: " + (d.periodStart || "") + " -> " + (d.periodEnd || ""),
+      "Du lieu: " + st.staffCount + " NV | " + st.logRows + " luot | " + st.imgRows + " anh"
+    ].join("\n");
+    const ok = await copyTextSafe(txt);
+    showToast(ok ? "\u0110\u00e3 ch\u00e9p th\u00f4ng s\u1ed1 m\u00e1y \u2014 d\u00e1n g\u1eedi Zalo k\u1ef9 thu\u1eadt." : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c.", ok ? "ok" : "err");
+  }
+
+  function initIosPwaHint() {
+    const el = $("banner-ios-pwa");
+    if (!el) return;
+    try {
+      if (localStorage.getItem(LS.IOS_HINT) === "1") return;
+    } catch (e) {}
+    const ua = String(navigator.userAgent || "");
+    const isIos = /iPhone|iPad|iPod/i.test(ua);
+    const isStandalone = Boolean(window.navigator.standalone) || Boolean(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (isIos && !isStandalone) el.hidden = false;
   }
 
   async function saveSettings() {
@@ -3172,16 +3486,24 @@
     const subLine = "K\u1ef3 l\u01b0\u01a1ng: " + (d.periodLabel || d.periodKey || "") + "   |   Xu\u1ea5t l\u00fac: " + expTime;
 
     const payData = [];
-    let sumHours = 0, sumLate = 0, sumMiss = 0, sumAdj = 0, sumNet = 0;
+    const hasAuto = Boolean(d.hasAutoRules);
+    let sumHours = 0, sumBase = 0, sumExtra = 0, sumPen = 0, sumLate = 0, sumMiss = 0, sumAdj = 0, sumNet = 0;
     const payList = d.payroll || [];
     payList.forEach(function (it) {
       const h = Number(it.hours) || 0;
+      const bp = it.basePay !== undefined ? (Number(it.basePay) || 0) : Math.round(h * (Number(it.wage) || 0));
+      const ex = (Number(it.otPay) || 0) + (Number(it.holidayPay) || 0);
+      const pn = Number(it.autoLatePen) || 0;
       const lt = Number(it.lateCount) || 0;
       const ms = Number(it.missingCount) || 0;
       const aj = Number(it.adjTotal) || 0;
       const np = Number(it.netPay) || 0;
-      sumHours += h; sumLate += lt; sumMiss += ms; sumAdj += aj; sumNet += np;
-      payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+      sumHours += h; sumBase += bp; sumExtra += ex; sumPen += pn; sumLate += lt; sumMiss += ms; sumAdj += aj; sumNet += np;
+      if (hasAuto) {
+        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, bp, ex, -pn, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+      } else {
+        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+      }
     });
 
     const logData = [];
@@ -3203,16 +3525,31 @@
     });
 
     const fname = "BangLuong_" + slugFilePart(d.storeName) + "_" + (d.periodKey || getTodayYmdGmt7()) + ".xlsx";
+    const payHeaders = hasAuto
+      ? ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "L\u01b0\u01a1ng CB", "OT / L\u1ec5", "Ph\u1ea1t tr\u1ec5 T\u0110", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"]
+      : ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"];
+    const payColTypes = hasAuto
+      ? ["center", "text", "center", "vnd", "hours", "vnd", "vnd", "vnd", "int", "int", "vnd", "vnd", "badge", "center", "center"]
+      : ["center", "text", "center", "vnd", "hours", "int", "int", "vnd", "vnd", "badge", "center", "center"];
+    const payTotal = payList.length > 0
+      ? (hasAuto
+          ? ["T\u1ed4NG C\u1ed8NG", payList.length + " nh\u00e2n vi\u00ean", "", "", Math.round(sumHours * 100) / 100, Math.round(sumBase), Math.round(sumExtra), -Math.round(sumPen), sumLate, sumMiss, Math.round(sumAdj), Math.round(sumNet), "", "", ""]
+          : ["T\u1ed4NG C\u1ed8NG", payList.length + " nh\u00e2n vi\u00ean", "", "", Math.round(sumHours * 100) / 100, sumLate, sumMiss, Math.round(sumAdj), Math.round(sumNet), "", "", ""])
+      : null;
+    const payWidths = hasAuto
+      ? [13, 24, 15, 14, 11, 16, 14, 14, 9, 10, 18, 17, 13, 15, 19]
+      : [13, 24, 15, 14, 11, 9, 10, 18, 17, 13, 15, 19];
+
     downloadXlsx(fname, [
       {
         name: "Bang Luong",
         title: "B\u1ea2NG L\u01af\u01a0NG NH\u00c2N VI\u00caN — " + storeUpper,
         subtitle: subLine,
-        headers: ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"],
-        colTypes: ["center", "text", "center", "vnd", "hours", "int", "int", "vnd", "vnd", "badge", "center", "center"],
+        headers: payHeaders,
+        colTypes: payColTypes,
         rows: payData,
-        totalRow: payList.length > 0 ? ["T\u1ed4NG C\u1ed8NG", payList.length + " nh\u00e2n vi\u00ean", "", "", Math.round(sumHours * 100) / 100, sumLate, sumMiss, Math.round(sumAdj), Math.round(sumNet), "", "", ""] : null,
-        widths: [13, 24, 15, 14, 11, 9, 10, 18, 17, 13, 15, 19]
+        totalRow: payTotal,
+        widths: payWidths
       },
       {
         name: "Nhat Ky Cong",
@@ -4304,6 +4641,29 @@
       });
     }
     if ($("btn-lb-edit-save")) $("btn-lb-edit-save").addEventListener("click", saveEditedLogTime);
+    if ($("lb-reason-chips")) {
+      $("lb-reason-chips").addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-edit-reason]");
+        if (!chip || !$("lb-edit-reason")) return;
+        $("lb-edit-reason").value = chip.getAttribute("data-edit-reason") || "";
+      });
+    }
+    if ($("btn-close-ios-hint")) {
+      $("btn-close-ios-hint").addEventListener("click", function () {
+        if ($("banner-ios-pwa")) $("banner-ios-pwa").hidden = true;
+        try { localStorage.setItem(LS.IOS_HINT, "1"); } catch (e) {}
+      });
+    }
+    if ($("btn-banner-archive")) {
+      $("btn-banner-archive").addEventListener("click", function () {
+        runMaintenance(
+          "archive",
+          "Ch\u1ed1t v\u00e0 l\u01b0u k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i sang tab L\u01b0u_BL & L\u01b0u_NK, sau \u0111\u00f3 chuy\u1ec3n sang th\u00e1ng ti\u1ebfp theo?",
+          "btn-banner-archive",
+          { advancePeriod: true }
+        );
+      });
+    }
 
     $("btn-ps-copy-zalo").addEventListener("click", copyPayslipZalo);
     $("btn-ps-toggle-paid").addEventListener("click", togglePaidOptimistic);
@@ -4355,6 +4715,16 @@
 
     $("btn-save-staff").addEventListener("click", submitSaveStaff);
     $("btn-open-replace-card").addEventListener("click", openReplaceCardModal);
+    if ($("btn-reclaim-card")) $("btn-reclaim-card").addEventListener("click", reclaimStaffCard);
+    if ($("stf-status")) {
+      $("stf-status").addEventListener("change", function () {
+        const rc = $("btn-reclaim-card");
+        if (!rc) return;
+        const isEdit = Boolean(state.editingStaffUid && state.editingStaffUid.indexOf("OLD_") !== 0);
+        const isInactive = String($("stf-status").value || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
+        rc.hidden = !(isEdit && isInactive);
+      });
+    }
     if ($("btn-delete-staff")) {
       $("btn-delete-staff").addEventListener("click", function () {
         deleteStaff(state.editingStaffUid || $("stf-uid").value);
@@ -4483,6 +4853,118 @@
     }
 
     $("btn-save-settings").addEventListener("click", saveSettings);
+    if ($("btn-open-pay-rules")) $("btn-open-pay-rules").addEventListener("click", openPayRulesModal);
+    if ($("btn-save-pay-rules")) $("btn-save-pay-rules").addEventListener("click", savePayRules);
+    if ($("btn-open-support")) $("btn-open-support").addEventListener("click", openSupportModal);
+    if ($("btn-save-support")) $("btn-save-support").addEventListener("click", saveSupportInfo);
+    if ($("btn-copy-diag-msg")) $("btn-copy-diag-msg").addEventListener("click", copyDiagForSupport);
+
+    if ($("pr-ot-en")) {
+      $("pr-ot-en").addEventListener("change", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.otEnabled = $("pr-ot-en").checked;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-ot-after")) {
+      $("pr-ot-after").addEventListener("input", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.otAfterHours = Number($("pr-ot-after").value) || 8;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-ot-mult")) {
+      $("pr-ot-mult").addEventListener("input", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.otMultiplier = Number($("pr-ot-mult").value) || 1;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-late-en")) {
+      $("pr-late-en").addEventListener("change", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.latePenEnabled = $("pr-late-en").checked;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("seg-pr-late-mode")) {
+      $("seg-pr-late-mode").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-late-mode]");
+        if (!b || !state.draftPayRules) return;
+        state.draftPayRules.latePenMode = b.getAttribute("data-late-mode") === "per_min" ? "per_min" : "per_time";
+        const all = $("seg-pr-late-mode").querySelectorAll("[data-late-mode]");
+        for (let i = 0; i < all.length; i++) {
+          const act = all[i] === b;
+          all[i].classList.toggle("is-active", act);
+          all[i].classList.toggle("active", act);
+        }
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-late-amt")) {
+      $("pr-late-amt").addEventListener("input", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.latePenAmount = Number($("pr-late-amt").value) || 0;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-late-max")) {
+      $("pr-late-max").addEventListener("input", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.latePenMaxDay = Number($("pr-late-max").value) || 0;
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-sun-mult")) {
+      $("pr-sun-mult").addEventListener("input", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.sundayMultiplier = Number($("pr-sun-mult").value) || 1;
+      });
+    }
+    if ($("btn-add-special-day")) {
+      $("btn-add-special-day").addEventListener("click", function () {
+        if (!state.draftPayRules) return;
+        state.draftPayRules.specialDays.push({ date: getTodayYmdGmt7(), label: "Ng\u00e0y l\u1ec5", mult: 2 });
+        renderSpecialDaysList();
+      });
+    }
+    if ($("btn-preset-vn-holidays")) {
+      $("btn-preset-vn-holidays").addEventListener("click", function () {
+        if (!state.draftPayRules) return;
+        const yr = getTodayYmdGmt7().slice(0, 4);
+        const presets = [
+          { date: yr + "-01-01", label: "T\u1ebft D\u01b0\u01a1ng l\u1ecbch", mult: 2 },
+          { date: yr + "-04-30", label: "30/04", mult: 2 },
+          { date: yr + "-05-01", label: "01/05", mult: 2 },
+          { date: yr + "-09-02", label: "Qu\u1ed1c kh\u00e1nh 02/09", mult: 2 }
+        ];
+        const exists = {};
+        state.draftPayRules.specialDays.forEach(function (d) { exists[d.date] = true; });
+        let added = 0;
+        presets.forEach(function (p) {
+          if (!exists[p.date]) { state.draftPayRules.specialDays.push(p); added++; }
+        });
+        renderSpecialDaysList();
+        showToast(added > 0 ? ("\u0110\u00e3 th\u00eam " + added + " ng\u00e0y l\u1ec5 VN (\u00d72).") : "C\u00e1c ng\u00e0y l\u1ec5 VN \u0111\u00e3 c\u00f3 s\u1eb5n.", "ok");
+      });
+    }
+    if ($("pr-special-list")) {
+      $("pr-special-list").addEventListener("input", function (ev) {
+        const row = ev.target.closest("[data-sd-idx]");
+        if (!row || !state.draftPayRules) return;
+        const idx = Number(row.getAttribute("data-sd-idx"));
+        const field = ev.target.getAttribute("data-sd-field");
+        if (!state.draftPayRules.specialDays[idx] || !field) return;
+        state.draftPayRules.specialDays[idx][field] = field === "mult" ? (Number(ev.target.value) || 1) : ev.target.value;
+      });
+      $("pr-special-list").addEventListener("click", function (ev) {
+        const del = ev.target.closest("[data-action='del-sd']");
+        if (!del || !state.draftPayRules) return;
+        const idx = Number(del.getAttribute("data-sd-idx"));
+        state.draftPayRules.specialDays.splice(idx, 1);
+        renderSpecialDaysList();
+      });
+    }
     $("btn-prune-images").addEventListener("click", function () {
       runMaintenance(
         "prune",
@@ -4547,6 +5029,7 @@
     try { savedTheme = localStorage.getItem(LS.THEME) || "system"; } catch (e) {}
     applyThemePref(savedTheme);
     setSettingsDirty(false);
+    initIosPwaHint();
     populateBankSelect();
     bindEvents();
 
