@@ -2749,6 +2749,78 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   animation: spin 0.8s linear infinite;
 }
 
+.btn.is-loading {
+  opacity: 0.92;
+  pointer-events: none;
+  cursor: progress;
+}
+
+.btn.is-loading > svg {
+  display: none;
+}
+
+.btn.is-loading::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.action-row.is-loading {
+  opacity: 0.88;
+  pointer-events: none;
+  cursor: progress;
+}
+
+.action-row.is-loading > .chev {
+  display: none;
+}
+
+.action-row.is-loading::after {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+.action-row.is-danger.is-loading::after {
+  border-color: var(--danger-fg);
+  border-right-color: transparent;
+}
+
+.store-logo-btn.is-loading {
+  pointer-events: none;
+}
+
+.store-logo-btn.is-loading::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.48);
+  z-index: 2;
+}
+
+.store-logo-btn.is-loading::after {
+  content: "";
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.2px solid #FFFFFF;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+  z-index: 3;
+}
+
 /* ==================== SMALL SCREEN REFINEMENTS ==================== */
 @media (max-width: 380px) {
   .form-row-3 {

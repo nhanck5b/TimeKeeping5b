@@ -153,6 +153,14 @@
     return document.getElementById(id);
   };
 
+  function setBtnLoading(btn, loading) {
+    if (!btn) return;
+    const on = Boolean(loading);
+    btn.disabled = on;
+    btn.classList.toggle("is-loading", on);
+    btn.setAttribute("aria-busy", on ? "true" : "false");
+  }
+
   function escHtml(val) {
     return String(val === undefined || val === null ? "" : val)
       .replace(/&/g, "&amp;")
@@ -791,13 +799,13 @@
   function setAuthSubmitting(loading) {
     const btnQuick = $("btn-auth-quick");
     if (btnQuick) {
-      btnQuick.disabled = loading;
+      setBtnLoading(btnQuick, loading);
       const sp = btnQuick.querySelector("span");
       if (sp) sp.textContent = loading ? "\u0110ang k\u1ebft n\u1ed1i..." : "V\u00e0o qu\u00e1n ngay";
     }
     const btn = $("btn-auth-submit");
     if (btn) {
-      btn.disabled = loading;
+      setBtnLoading(btn, loading);
       const span = btn.querySelector("span");
       if (span) span.textContent = loading ? "\u0110ang k\u1ebft n\u1ed1i..." : "K\u1ebft n\u1ed1i th\u1ee7 c\u00f4ng";
     }
@@ -1526,7 +1534,7 @@
     const offset = reset ? 0 : state.logsOffset;
     const moreBtn = $("btn-load-more-logs");
     if (!reset && moreBtn) {
-      moreBtn.disabled = true;
+      setBtnLoading(moreBtn, true);
       moreBtn.textContent = "\u0110ang t\u1ea3i...";
     }
     const payload = {
@@ -1540,7 +1548,7 @@
     const res = await callApi("appGetLogs", payload);
     if (reqSeq !== state.logsReqSeq) return false;
     if (!reset && moreBtn) {
-      moreBtn.disabled = false;
+      setBtnLoading(moreBtn, false);
       moreBtn.textContent = "Xem th\u00eam nh\u1eadt k\u00fd c\u0169";
     }
     if (!res.ok) {
@@ -1760,7 +1768,7 @@
     }
     const btn = $("btn-lb-delete");
     state.busy.add("del_log_" + id);
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appRepairFormulas", {
       mode: "delete_log",
@@ -1768,7 +1776,7 @@
     });
 
     state.busy.delete("del_log_" + id);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -1797,11 +1805,11 @@
     }
     const btn = $("btn-lb-edit-save");
     state.busy.add("edit_log_" + id);
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appEditLogTime", { eventId: id, isoTime: isoTime, note: reason });
     state.busy.delete("edit_log_" + id);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -1847,7 +1855,7 @@
 
     const btn = $("btn-save-manual");
     state.busy.add("manual");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appManualCheckin", {
       uid: uid,
@@ -1857,7 +1865,7 @@
     });
 
     state.busy.delete("manual");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       // Keep reqId intact so retrying deduplicates safely if the request reached server
@@ -2238,11 +2246,14 @@
     renderPayroll();
     renderPayslipModal(uid);
 
+    const paidBtn = $("btn-ps-toggle-paid");
+    setBtnLoading(paidBtn, true);
     const res = await callApi("appTogglePaid", {
       uid: uid,
       periodKey: state.payroll.periodKey,
       paid: nextPaid
     });
+    setBtnLoading(paidBtn, false);
     state.busy.delete("paid_" + uid);
 
     if (!res.ok) {
@@ -2353,7 +2364,7 @@
 
     const btn = $("btn-save-adj");
     state.busy.add("adj");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appAddAdjustment", {
       uid: uid,
@@ -2364,7 +2375,7 @@
     });
 
     state.busy.delete("adj");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -2532,10 +2543,10 @@
     if (!window.confirm(msg)) return;
     const btn = $("btn-reclaim-card");
     state.busy.add("reclaim_" + uid);
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     const res = await callApi("appReclaimCard", { uid: uid });
     state.busy.delete("reclaim_" + uid);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) {
       showToast(res.message, "err");
       return;
@@ -2563,9 +2574,12 @@
     if (!window.confirm(confirmMsg)) {
       return;
     }
+    const delBtn = $("btn-delete-staff");
     state.busy.add("del_staff_" + uid);
+    setBtnLoading(delBtn, true);
     const res = await callApi("appDeleteStaff", { uid: uid });
     state.busy.delete("del_staff_" + uid);
+    setBtnLoading(delBtn, false);
     if (!res.ok) {
       showToast(res.message, "err");
       return;
@@ -2629,9 +2643,9 @@
 
   async function checkNewEnrolledCard() {
     const btn = $("btn-enroll-check");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     await Promise.all([loadDashboard(true), loadPayroll(true)]);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     renderEnrollPendingList();
     const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
       ? state.dashboard.unnamedCards
@@ -2684,11 +2698,11 @@
 
     const btn = $("btn-save-staff");
     state.busy.add("staff");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appSaveStaff", payload);
     state.busy.delete("staff");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -2738,9 +2752,9 @@
 
   async function refreshReplaceCardPending() {
     const btn = $("btn-rep-refresh");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     await loadDashboard(true);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     const oldUid = cleanUid($("rep-old-uid").value);
     const list = populateReplacePendingList(oldUid);
     if (list.length > 0) {
@@ -2763,11 +2777,11 @@
 
     const btn = $("btn-confirm-replace");
     state.busy.add("replace");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appReplaceCard", { oldUid: oldUid, newUid: newUid });
     state.busy.delete("replace");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -2956,10 +2970,10 @@
     };
     const btn = $("btn-save-shifts");
     state.busy.add("save_shifts");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: payload });
     state.busy.delete("save_shifts");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) { showToast(res.message, "err"); return; }
     closeModal("modal-shifts");
     showToast("\u0110\u00e3 l\u01b0u ca l\u00e0m v\u00e0 m\u1ee9c \u0111i tr\u1ec5.", "ok");
@@ -3127,10 +3141,10 @@
     };
     const btn = $("btn-save-pay-rules");
     state.busy.add("save_pr");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: { payRules: payload } });
     state.busy.delete("save_pr");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) { showToast(res.message, "err"); return; }
     closeModal("modal-pay-rules");
     showToast("\u0110\u00e3 l\u01b0u quy t\u1eafc l\u01b0\u01a1ng v\u00e0 c\u1eadp nh\u1eadt b\u1ea3ng l\u01b0\u01a1ng.", "ok");
@@ -3185,10 +3199,10 @@
     };
     const btn = $("btn-save-support");
     state.busy.add("save_sup");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: payload });
     state.busy.delete("save_sup");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) { showToast(res.message, "err"); return; }
     if ($("sup-edit-details")) $("sup-edit-details").open = false;
     await loadDashboard(true);
@@ -3252,14 +3266,14 @@
 
     const btn = $("btn-save-settings");
     state.busy.add("save_settings");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appRepairFormulas", {
       mode: "save_settings",
       payload: payload
     });
     state.busy.delete("save_settings");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -3273,7 +3287,11 @@
 
   async function saveStoreLogoImmediately(logoValue) {
     if (state.busy.has("save_logo")) return;
+    const logoBtn = $("btn-store-logo-pick");
+    const clearBtn = $("btn-store-logo-clear");
     state.busy.add("save_logo");
+    setBtnLoading(logoBtn, true);
+    setBtnLoading(clearBtn, true);
     state.pendingStoreLogoB64 = logoValue;
     renderStoreAvatar();
 
@@ -3282,6 +3300,8 @@
       payload: { storeLogoB64: logoValue }
     });
     state.busy.delete("save_logo");
+    setBtnLoading(logoBtn, false);
+    setBtnLoading(clearBtn, false);
     if (!res.ok) {
       state.pendingStoreLogoB64 = undefined;
       renderStoreAvatar();
@@ -3311,7 +3331,7 @@
 
     const btn = $(btnId);
     state.busy.add("maint_" + mode);
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     const res = await callApi("appRepairFormulas", {
       mode: mode,
@@ -3319,7 +3339,7 @@
     }, { timeoutMs: 30000 });
 
     state.busy.delete("maint_" + mode);
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -3688,11 +3708,11 @@
     if (state.busy.has("exp_pay")) return;
     const btn = $("btn-export-payroll");
     state.busy.add("exp_pay");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     showToast("\u0110ang t\u1ea1o file Excel b\u1ea3ng l\u01b0\u01a1ng...", "ok");
     const res = await callApi("appGetExportData", { scope: "payroll" }, { timeoutMs: 25000 });
     state.busy.delete("exp_pay");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) { showToast(res.message, "err"); return; }
 
     const d = res.data;
@@ -3795,7 +3815,7 @@
     if (state.busy.has("exp_log")) return;
     const btn = $("btn-export-logs");
     state.busy.add("exp_log");
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
     const res = await callApi("appGetExportData", {
       scope: "logs",
       uid: state.logStaffUid || "",
@@ -3804,7 +3824,7 @@
       toDate: state.logToDate || ""
     }, { timeoutMs: 25000 });
     state.busy.delete("exp_log");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
     if (!res.ok) { showToast(res.message, "err"); return; }
 
     const d = res.data;
@@ -4405,7 +4425,7 @@
     const btn = $("btn-rotate-key");
     state.busy.add("rotate_key");
     state.isRotatingKey = true;
-    if (btn) btn.disabled = true;
+    setBtnLoading(btn, true);
 
     // Phase 1: store pendingAdminKey BEFORE sending request (survives 4G drop!)
     try {
@@ -4416,7 +4436,7 @@
 
     state.isRotatingKey = false;
     state.busy.delete("rotate_key");
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
 
     if (!res.ok) {
       if (res.code === "OFFLINE" || res.code === "INVALID_INPUT" || res.code === "UNAUTHORIZED") {
