@@ -176,6 +176,19 @@
     return formatVnd(n);
   }
 
+  function formatMoneyInputVal(v) {
+    const digits = String(v === undefined || v === null ? "" : v).replace(/[^\d]/g, "");
+    if (!digits) return "";
+    return Number(digits).toLocaleString("vi-VN");
+  }
+
+  function parseMoneyInputVal(v) {
+    const digits = String(v === undefined || v === null ? "" : v).replace(/[^\d]/g, "");
+    if (!digits) return 0;
+    const n = Number(digits);
+    return isFinite(n) && n >= 0 ? Math.round(n) : 0;
+  }
+
   function formatHours(hours) {
     const n = Number(hours) || 0;
     return n.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 2 }) + "h";
@@ -2201,7 +2214,7 @@
     if (state.busy.has("adj")) return;
     const uid = String($("adj-uid").value || "").trim().toUpperCase();
     const type = String($("adj-type").value || "").trim();
-    const amount = Math.round(Number($("adj-amount").value));
+    const amount = parseMoneyInputVal($("adj-amount").value);
     const note = String($("adj-note").value || "").trim();
 
     if (!uid) {
@@ -2324,7 +2337,7 @@
     if (isEditExisting) {
       nameEl.value = existing.name || "";
       roleEl.value = existing.role || "";
-      wageEl.value = String(existing.wage || 0);
+      wageEl.value = formatMoneyInputVal(existing.wage || 0);
       shiftEl.value = existing.shiftStd || "";
       const isInactive = String(existing.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
       statusEl.value = isInactive
@@ -2344,7 +2357,7 @@
     } else if (isNewCardFromAlert) {
       nameEl.value = "";
       roleEl.value = "Nh\u00e2n vi\u00ean";
-      wageEl.value = String(defaultWage > 0 ? defaultWage : 25000);
+      wageEl.value = formatMoneyInputVal(defaultWage > 0 ? defaultWage : 25000);
       shiftEl.value = "Xoay ca";
       statusEl.value = "\u25CF \u0110ang l\u00e0m";
       bankBinEl.value = "";
@@ -2370,7 +2383,7 @@
     } else {
       nameEl.value = "";
       roleEl.value = "Nh\u00e2n vi\u00ean";
-      wageEl.value = String(defaultWage > 0 ? defaultWage : 25000);
+      wageEl.value = formatMoneyInputVal(defaultWage > 0 ? defaultWage : 25000);
       shiftEl.value = "Xoay ca";
       statusEl.value = "\u25CF \u0110ang l\u00e0m";
       bankBinEl.value = "";
@@ -2512,7 +2525,7 @@
     const uid = cleanUid($("stf-uid").value);
     const name = String($("stf-name").value || "").trim();
     const role = String($("stf-role").value || "").trim();
-    const wage = Number($("stf-wage").value);
+    const wage = parseMoneyInputVal($("stf-wage").value);
     const shiftStd = String($("stf-shift").value || "").trim();
     const status = String($("stf-status").value || "\u25CF \u0110ang l\u00e0m");
     const bankBin = String($("stf-bank-bin").value || "").replace(/[^\d]/g, "");
@@ -2716,7 +2729,7 @@
       renderShiftsEditor();
       $("set-grace").value = String(s.graceMin !== undefined ? s.graceMin : 10);
       $("set-round").checked = Boolean(s.round1000);
-      $("set-default-wage").value = String(s.defaultWage !== undefined ? s.defaultWage : 0);
+      $("set-default-wage").value = formatMoneyInputVal(s.defaultWage !== undefined ? s.defaultWage : 0);
       $("set-retention").value = String(s.retentionDays !== undefined ? s.retentionDays : 30);
       if ($("set-dup-sec")) $("set-dup-sec").value = String(s.dupSec !== undefined ? s.dupSec : 60);
     }
@@ -2752,7 +2765,81 @@
         ? "T\u1ef1 \u0111\u1ed9ng d\u1ecdn Ch\u1ee7 Nh\u1eadt 04:00"
         : "Gi\u1eef b\u1ea3ng t\u00ednh lu\u00f4n nh\u1eb9";
     }
+    renderShiftsSummary();
     renderPayRulesSummary();
+  }
+
+  function renderShiftsSummary() {
+    const el = $("shifts-summary");
+    if (!el) return;
+    const s = (state.dashboard && state.dashboard.settings) ? state.dashboard.settings : null;
+    if (!s || !s.lateEnabled) {
+      el.textContent = "\u0110ang t\u1eaft";
+      return;
+    }
+    const shifts = Array.isArray(s.shifts) ? s.shifts : [];
+    const grace = Number(s.graceMin) || 0;
+    const times = shifts.slice(0, 3).map(function (it) { return it.start || ""; }).filter(Boolean).join(" \u2022 ");
+    el.textContent = shifts.length + " ca" + (times ? (" (" + times + (shifts.length > 3 ? "\u2026" : "") + ")") : "") + " \u2022 Tr\u1ec5 " + grace + "p";
+  }
+
+  function openShiftsModal() {
+    const s = (state.dashboard && state.dashboard.settings) ? state.dashboard.settings : null;
+    if (s) {
+      $("set-late-en").checked = Boolean(s.lateEnabled);
+      if (Array.isArray(s.shifts) && s.shifts.length >= 1) {
+        state.draftShifts = s.shifts.map(function (it) {
+          return { name: String(it.name || ""), start: String(it.start || "07:00") };
+        });
+      } else {
+        state.draftShifts = [
+          { name: "Ca s\u00e1ng", start: s.morningStart || "07:00" },
+          { name: "Ca chi\u1ec1u", start: s.afternoonStart || "12:00" },
+          { name: "Ca t\u1ed1i", start: s.eveningStart || "17:00" }
+        ];
+      }
+      $("set-grace").value = String(s.graceMin !== undefined ? s.graceMin : 10);
+    }
+    renderShiftsEditor();
+    openModal("modal-shifts");
+  }
+
+  async function saveShiftsFromModal() {
+    if (state.busy.has("save_shifts")) return;
+    const cleanShifts = (state.draftShifts || [])
+      .map(function (sh) {
+        return { name: String(sh.name || "").trim(), start: String(sh.start || "").trim() };
+      })
+      .filter(function (sh) { return sh.name || sh.start; });
+    if (cleanShifts.length < 1) {
+      showToast("C\u1ea7n \u00edt nh\u1ea5t 1 ca l\u00e0m.", "err");
+      return;
+    }
+    for (let i = 0; i < cleanShifts.length; i++) {
+      if (!cleanShifts[i].name) {
+        showToast("Vui l\u00f2ng nh\u1eadp t\u00ean cho ca s\u1ed1 " + (i + 1) + ".", "err");
+        return;
+      }
+      if (!/^\d{2}:\d{2}$/.test(cleanShifts[i].start)) {
+        showToast("Gi\u1edd b\u1eaft \u0111\u1ea7u ca \"" + cleanShifts[i].name + "\" kh\u00f4ng h\u1ee3p l\u1ec7.", "err");
+        return;
+      }
+    }
+    const payload = {
+      lateEnabled: Boolean($("set-late-en").checked),
+      shifts: cleanShifts,
+      graceMin: Math.max(0, Math.round(Number($("set-grace").value) || 0))
+    };
+    const btn = $("btn-save-shifts");
+    state.busy.add("save_shifts");
+    if (btn) btn.disabled = true;
+    const res = await callApi("appRepairFormulas", { mode: "save_settings", payload: payload });
+    state.busy.delete("save_shifts");
+    if (btn) btn.disabled = false;
+    if (!res.ok) { showToast(res.message, "err"); return; }
+    closeModal("modal-shifts");
+    showToast("\u0110\u00e3 l\u01b0u ca l\u00e0m v\u00e0 m\u1ee9c \u0111i tr\u1ec5.", "ok");
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
   }
 
   // ==================== PAY RULES (OT / LATE PENALTY / HOLIDAYS) ====================
@@ -2781,7 +2868,25 @@
     }
     if (Number(pr.sundayMultiplier) > 1) parts.push("CN \u00d7" + pr.sundayMultiplier);
     if (Array.isArray(pr.specialDays) && pr.specialDays.length > 0) parts.push(pr.specialDays.length + " ng\u00e0y l\u1ec5");
-    el.textContent = parts.length > 0 ? parts.join(" \u2022 ") : "\u0110ang t\u1eaft \u2022 Ch\u1ec9 t\u00ednh gi\u1edd \u00d7 \u0111\u01a1n gi\u00e1";
+    el.textContent = parts.length > 0 ? parts.join(" \u2022 ") : "\u0110ang t\u1eaft";
+  }
+
+  function switchPayRulesTab(tab) {
+    const valid = ["ot", "holiday", "late"];
+    const target = valid.indexOf(tab) !== -1 ? tab : "ot";
+    for (let i = 0; i < valid.length; i++) {
+      const p = $("pr-panel-" + valid[i]);
+      if (p) p.hidden = valid[i] !== target;
+    }
+    const seg = $("seg-pr-tab");
+    if (seg) {
+      const btns = seg.querySelectorAll("[data-pr-tab]");
+      for (let i = 0; i < btns.length; i++) {
+        const act = btns[i].getAttribute("data-pr-tab") === target;
+        btns[i].classList.toggle("is-active", act);
+        btns[i].classList.toggle("active", act);
+      }
+    }
   }
 
   function updatePayRulesPreviews() {
@@ -2789,6 +2894,14 @@
     if (!pr) return;
     const otBody = $("pr-ot-body");
     if (otBody) otBody.hidden = !pr.otEnabled;
+    const otPills = $("pr-ot-presets") ? $("pr-ot-presets").querySelectorAll("[data-ot-mult]") : [];
+    for (let i = 0; i < otPills.length; i++) {
+      otPills[i].classList.toggle("is-active", Number(otPills[i].getAttribute("data-ot-mult")) === Number(pr.otMultiplier));
+    }
+    const sunPills = $("pr-sun-presets") ? $("pr-sun-presets").querySelectorAll("[data-sun-mult]") : [];
+    for (let i = 0; i < sunPills.length; i++) {
+      sunPills[i].classList.toggle("is-active", Number(sunPills[i].getAttribute("data-sun-mult")) === Number(pr.sundayMultiplier));
+    }
     const otPrev = $("pr-ot-preview");
     if (otPrev) {
       const sampleBase = 25000;
@@ -2800,7 +2913,7 @@
     const lateBody = $("pr-late-body");
     if (lateBody) lateBody.hidden = !pr.latePenEnabled;
     const amtLbl = $("pr-late-amt-label");
-    if (amtLbl) amtLbl.textContent = pr.latePenMode === "per_min" ? "M\u1ee9c ph\u1ea1t / ph\u00fat (VN\u0110)" : "M\u1ee9c ph\u1ea1t / l\u1ea7n (VN\u0110)";
+    if (amtLbl) amtLbl.textContent = pr.latePenMode === "per_min" ? "Ph\u1ea1t / ph\u00fat" : "Ph\u1ea1t / l\u1ea7n";
     const latePrev = $("pr-late-preview");
     if (latePrev) {
       const amt = Math.round(Number(pr.latePenAmount) || 0);
@@ -2854,8 +2967,8 @@
     $("pr-ot-after").value = String(pr.otAfterHours);
     $("pr-ot-mult").value = String(pr.otMultiplier);
     $("pr-late-en").checked = pr.latePenEnabled;
-    $("pr-late-amt").value = String(pr.latePenAmount);
-    $("pr-late-max").value = String(pr.latePenMaxDay);
+    $("pr-late-amt").value = formatMoneyInputVal(pr.latePenAmount);
+    $("pr-late-max").value = formatMoneyInputVal(pr.latePenMaxDay);
     $("pr-sun-mult").value = String(pr.sundayMultiplier);
     const segBtns = $("seg-pr-late-mode") ? $("seg-pr-late-mode").querySelectorAll("[data-late-mode]") : [];
     for (let i = 0; i < segBtns.length; i++) {
@@ -2863,6 +2976,7 @@
       segBtns[i].classList.toggle("is-active", active);
       segBtns[i].classList.toggle("active", active);
     }
+    switchPayRulesTab("ot");
     updatePayRulesPreviews();
     renderSpecialDaysList();
     openModal("modal-pay-rules");
@@ -2988,37 +3102,14 @@
   async function saveSettings() {
     if (state.busy.has("save_settings")) return;
     const dupSecRaw = $("set-dup-sec") ? Number($("set-dup-sec").value) : 60;
-    const cleanShifts = (state.draftShifts || [])
-      .map(function (sh) {
-        return { name: String(sh.name || "").trim(), start: String(sh.start || "").trim() };
-      })
-      .filter(function (sh) { return sh.name || sh.start; });
-
-    if (cleanShifts.length < 1) {
-      showToast("C\u1ea7n \u00edt nh\u1ea5t 1 ca l\u00e0m.", "err");
-      return;
-    }
-    for (let i = 0; i < cleanShifts.length; i++) {
-      if (!cleanShifts[i].name) {
-        showToast("Vui l\u00f2ng nh\u1eadp t\u00ean cho ca s\u1ed1 " + (i + 1) + ".", "err");
-        return;
-      }
-      if (!/^\d{2}:\d{2}$/.test(cleanShifts[i].start)) {
-        showToast("Gi\u1edd b\u1eaft \u0111\u1ea7u ca \"" + cleanShifts[i].name + "\" kh\u00f4ng h\u1ee3p l\u1ec7.", "err");
-        return;
-      }
-    }
 
     const payload = {
       storeName: String($("set-store-name").value || "").trim(),
       periodStart: String($("set-period-start").value || "").trim(),
       periodEnd: String($("set-period-end").value || "").trim(),
-      lateEnabled: Boolean($("set-late-en").checked),
-      shifts: cleanShifts,
-      graceMin: Math.max(0, Math.round(Number($("set-grace").value) || 0)),
       dupSec: Math.min(600, Math.max(5, Math.round(dupSecRaw || 60))),
       round1000: Boolean($("set-round").checked),
-      defaultWage: Math.max(0, Math.round(Number($("set-default-wage").value) || 0)),
+      defaultWage: parseMoneyInputVal($("set-default-wage").value),
       retentionDays: Math.max(0, Math.round(Number($("set-retention").value) || 30))
     };
 
@@ -4852,9 +4943,59 @@
       });
     }
 
+    // Live VND dot-separator formatting for all [data-money-input="1"] fields
+    document.addEventListener("input", function (ev) {
+      const inp = ev.target;
+      if (!inp || !inp.getAttribute || inp.getAttribute("data-money-input") !== "1") return;
+      const oldVal = inp.value;
+      const selEnd = inp.selectionEnd || oldVal.length;
+      const digitsAfter = oldVal.slice(selEnd).replace(/[^\d]/g, "").length;
+      const formatted = formatMoneyInputVal(oldVal);
+      if (formatted === oldVal) return;
+      inp.value = formatted;
+      // Restore caret preserving distance from right edge
+      let pos = formatted.length;
+      let counted = 0;
+      for (let i = formatted.length - 1; i >= 0 && counted < digitsAfter; i--) {
+        if (/\d/.test(formatted[i])) counted++;
+        pos = i;
+      }
+      if (digitsAfter === 0) pos = formatted.length;
+      try { inp.setSelectionRange(pos, pos); } catch (e) {}
+    });
+
     $("btn-save-settings").addEventListener("click", saveSettings);
+    if ($("btn-open-shifts")) $("btn-open-shifts").addEventListener("click", openShiftsModal);
+    if ($("btn-save-shifts")) $("btn-save-shifts").addEventListener("click", saveShiftsFromModal);
     if ($("btn-open-pay-rules")) $("btn-open-pay-rules").addEventListener("click", openPayRulesModal);
     if ($("btn-save-pay-rules")) $("btn-save-pay-rules").addEventListener("click", savePayRules);
+    if ($("seg-pr-tab")) {
+      $("seg-pr-tab").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-pr-tab]");
+        if (!b) return;
+        switchPayRulesTab(b.getAttribute("data-pr-tab"));
+      });
+    }
+    if ($("pr-ot-presets")) {
+      $("pr-ot-presets").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-ot-mult]");
+        if (!b || !state.draftPayRules) return;
+        const m = Number(b.getAttribute("data-ot-mult")) || 1.5;
+        state.draftPayRules.otMultiplier = m;
+        if ($("pr-ot-mult")) $("pr-ot-mult").value = String(m);
+        updatePayRulesPreviews();
+      });
+    }
+    if ($("pr-sun-presets")) {
+      $("pr-sun-presets").addEventListener("click", function (ev) {
+        const b = ev.target.closest("[data-sun-mult]");
+        if (!b || !state.draftPayRules) return;
+        const m = Number(b.getAttribute("data-sun-mult")) || 1;
+        state.draftPayRules.sundayMultiplier = m;
+        if ($("pr-sun-mult")) $("pr-sun-mult").value = String(m);
+        updatePayRulesPreviews();
+      });
+    }
     if ($("btn-open-support")) $("btn-open-support").addEventListener("click", openSupportModal);
     if ($("btn-save-support")) $("btn-save-support").addEventListener("click", saveSupportInfo);
     if ($("btn-copy-diag-msg")) $("btn-copy-diag-msg").addEventListener("click", copyDiagForSupport);
@@ -4904,14 +5045,14 @@
     if ($("pr-late-amt")) {
       $("pr-late-amt").addEventListener("input", function () {
         if (!state.draftPayRules) return;
-        state.draftPayRules.latePenAmount = Number($("pr-late-amt").value) || 0;
+        state.draftPayRules.latePenAmount = parseMoneyInputVal($("pr-late-amt").value);
         updatePayRulesPreviews();
       });
     }
     if ($("pr-late-max")) {
       $("pr-late-max").addEventListener("input", function () {
         if (!state.draftPayRules) return;
-        state.draftPayRules.latePenMaxDay = Number($("pr-late-max").value) || 0;
+        state.draftPayRules.latePenMaxDay = parseMoneyInputVal($("pr-late-max").value);
         updatePayRulesPreviews();
       });
     }
@@ -4919,6 +5060,7 @@
       $("pr-sun-mult").addEventListener("input", function () {
         if (!state.draftPayRules) return;
         state.draftPayRules.sundayMultiplier = Number($("pr-sun-mult").value) || 1;
+        updatePayRulesPreviews();
       });
     }
     if ($("btn-add-special-day")) {

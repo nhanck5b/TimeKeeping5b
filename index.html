@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=210">
+  <link rel="stylesheet" href="style.css?v=211">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -471,34 +471,19 @@
               </div>
 
               <div class="settings-group">
-                <div class="settings-group-title">Ca làm &amp; tính công</div>
+                <div class="settings-group-title">Tính lương cơ bản</div>
                 <div class="settings-card form-stack">
-                  <label class="switch-row">
-                    <div>
-                      <span class="switch-label">Tính đi trễ</span>
-                      <span class="switch-hint">So giờ quẹt vào với mốc ca</span>
-                    </div>
-                    <input id="set-late-en" class="switch-input" type="checkbox">
-                  </label>
-
-                  <div id="set-shifts-panel" class="shifts-panel">
-                    <div class="shifts-head">
-                      <span class="field-label">Danh sách ca (1–8 ca)</span>
-                      <button id="btn-add-shift" type="button" class="btn btn-secondary btn-xs">+ Thêm ca</button>
-                    </div>
-                    <div id="set-shifts-list" class="shifts-list"></div>
-                    <label class="field">
-                      <span class="field-label">Trễ cho phép (phút)</span>
-                      <input id="set-grace" class="input tabular" type="number" inputmode="numeric" min="0" max="120">
-                    </label>
-                  </div>
-
                   <label class="field">
-                    <span class="field-label">Lương mặc định / giờ (VNĐ)</span>
-                    <input id="set-default-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
+                    <span class="field-label">Lương mặc định / giờ</span>
+                    <div class="input-vnd-wrap">
+                      <input id="set-default-wage" class="input input-vnd tabular" type="text" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="25.000">
+                      <span class="input-vnd-unit">đ</span>
+                    </div>
                   </label>
 
-                  <label class="switch-row">
+                  <div class="settings-divider-soft"></div>
+
+                  <label class="switch-row switch-row-flat">
                     <div>
                       <span class="switch-label">Làm tròn 1.000 đ</span>
                       <span class="switch-hint">Làm tròn số thực lãnh cho gọn</span>
@@ -508,7 +493,7 @@
 
                   <details class="settings-advanced">
                     <summary class="settings-advanced-summary">
-                      <span>Nâng cao (lưu ảnh &amp; chống quẹt đúp)</span>
+                      <span>Nâng cao (giữ ảnh &amp; chống đúp)</span>
                       <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                     </summary>
                     <div class="form-row-2 settings-advanced-body">
@@ -523,27 +508,41 @@
                     </div>
                   </details>
 
-                  <div class="settings-action-card settings-inline-action">
-                    <button id="btn-open-pay-rules" type="button" class="action-row">
-                      <span class="action-icon action-icon-blue" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" class="icon icon-sm">
-                          <circle cx="12" cy="12" r="9"></circle>
-                          <path d="M12 7v5l3 2"></path>
-                        </svg>
-                      </span>
-                      <span class="action-copy">
-                        <span class="action-title">Quy tắc lương (OT &bull; Lễ &bull; Phạt trễ)</span>
-                        <span id="pay-rules-summary" class="action-desc">Đang tắt &bull; Chỉ tính giờ &times; đơn giá</span>
-                      </span>
-                      <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-                    </button>
-                  </div>
-
                   <button id="btn-save-settings" type="button" class="btn btn-accent btn-lg btn-block">
                     <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
                       <path d="m5 13 4 4L19 7"></path>
                     </svg>
                     <span>Lưu cài đặt</span>
+                  </button>
+                </div>
+
+                <div class="settings-action-card">
+                  <button id="btn-open-shifts" type="button" class="action-row">
+                    <span class="action-icon action-icon-slate" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M12 7v5l3 2"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Ca làm &amp; đi trễ</span>
+                      <span id="shifts-summary" class="action-desc">3 ca &bull; Trễ 10 phút</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+
+                  <button id="btn-open-pay-rules" type="button" class="action-row">
+                    <span class="action-icon action-icon-blue" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <path d="M12 2v20"></path>
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Tăng ca, lễ &amp; phạt trễ</span>
+                      <span id="pay-rules-summary" class="action-desc">Đang tắt</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
                 </div>
               </div>
@@ -1001,8 +1000,11 @@
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Số tiền (VNĐ)</span>
-          <input id="adj-amount" class="input tabular" type="number" inputmode="numeric" min="0" step="1000" placeholder="Ví dụ: 500000">
+          <span class="field-label">Số tiền</span>
+          <div class="input-vnd-wrap">
+            <input id="adj-amount" class="input input-vnd tabular" type="text" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="500.000">
+            <span class="input-vnd-unit">đ</span>
+          </div>
         </label>
         <label class="field">
           <span class="field-label">Ghi chú</span>
@@ -1083,8 +1085,11 @@
         </div>
 
         <label class="field">
-          <span class="field-label">Lương mỗi giờ (VNĐ)</span>
-          <input id="stf-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000" placeholder="25000">
+          <span class="field-label">Lương mỗi giờ</span>
+          <div class="input-vnd-wrap">
+            <input id="stf-wage" class="input input-vnd tabular" type="text" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="25.000">
+            <span class="input-vnd-unit">đ</span>
+          </div>
           <span class="field-hint">Áp dụng cả kỳ hiện tại; tăng lương giữa kỳ nên cộng bù ở mục Thưởng.</span>
         </label>
 
@@ -1288,27 +1293,69 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: QUY TẮC LƯƠNG (OT / LỄ / PHẠT TRỄ) ==================== -->
-    <div id="modal-pay-rules" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-pay-rules-title" hidden>
+    <!-- ==================== MODAL: CA LÀM & ĐI TRỄ ==================== -->
+    <div id="modal-shifts" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-shifts-title" hidden>
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-head">
-        <h3 id="modal-pay-rules-title" class="sheet-title">Quy tắc lương tự động</h3>
+        <h3 id="modal-shifts-title" class="sheet-title">Ca làm &amp; đi trễ</h3>
         <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
           <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
         </button>
       </div>
       <div class="sheet-body form-stack">
-        <p class="sheet-desc">Bật mục nào thì tính thêm mục đó. Mọi hệ số đều tự chỉnh tay, tách dòng rõ ràng trên phiếu lương và file Excel.</p>
+        <label class="switch-row switch-row-flat">
+          <div>
+            <span class="switch-label">Tính đi trễ</span>
+            <span class="switch-hint">So giờ quẹt vào với mốc giờ ca bên dưới</span>
+          </div>
+          <input id="set-late-en" class="switch-input" type="checkbox">
+        </label>
 
-        <div class="pr-card">
-          <label class="switch-row">
+        <div id="set-shifts-panel" class="form-stack">
+          <div class="settings-divider-soft"></div>
+          <div class="shifts-head">
+            <span class="field-label">Danh sách ca (1–8 ca)</span>
+            <button id="btn-add-shift" type="button" class="btn btn-secondary btn-xs">+ Thêm ca</button>
+          </div>
+          <div id="set-shifts-list" class="shifts-list"></div>
+          <label class="field">
+            <span class="field-label">Trễ cho phép (phút)</span>
+            <input id="set-grace" class="input tabular" type="number" inputmode="numeric" min="0" max="120">
+          </label>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
+        <button id="btn-save-shifts" type="button" class="btn btn-primary">Lưu ca làm</button>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: QUY TẮC LƯƠNG (3 TAB TỐI GIẢN) ==================== -->
+    <div id="modal-pay-rules" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-pay-rules-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-pay-rules-title" class="sheet-title">Tăng ca, lễ &amp; phạt trễ</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <div id="seg-pr-tab" class="segmented segmented-3" role="tablist" aria-label="Chọn loại quy tắc lương">
+          <button type="button" class="seg-btn is-active" data-pr-tab="ot">Tăng ca</button>
+          <button type="button" class="seg-btn" data-pr-tab="holiday">Ngày lễ</button>
+          <button type="button" class="seg-btn" data-pr-tab="late">Phạt trễ</button>
+        </div>
+
+        <div id="pr-panel-ot" class="pr-panel">
+          <label class="switch-row switch-row-flat">
             <div>
-              <span class="switch-label">Tăng ca (OT)</span>
+              <span class="switch-label">Bật tính tăng ca (OT)</span>
               <span class="switch-hint">Nhân hệ số cho phần giờ vượt chuẩn ca</span>
             </div>
             <input id="pr-ot-en" class="switch-input" type="checkbox">
           </label>
-          <div id="pr-ot-body" class="pr-body form-stack" hidden>
+          <div id="pr-ot-body" class="form-stack" hidden>
+            <div class="settings-divider-soft"></div>
             <div class="form-row-2">
               <label class="field">
                 <span class="field-label">Làm quá (giờ/ca)</span>
@@ -1319,61 +1366,73 @@
                 <input id="pr-ot-mult" class="input tabular" type="number" inputmode="decimal" min="1" max="5" step="0.1">
               </label>
             </div>
+            <div id="pr-ot-presets" class="preset-pills">
+              <button type="button" class="preset-pill" data-ot-mult="1.25">&times;1.25</button>
+              <button type="button" class="preset-pill" data-ot-mult="1.5">&times;1.5</button>
+              <button type="button" class="preset-pill" data-ot-mult="2">&times;2</button>
+            </div>
             <div id="pr-ot-preview" class="pr-preview"></div>
           </div>
         </div>
 
-        <div class="pr-card">
-          <label class="switch-row">
+        <div id="pr-panel-holiday" class="pr-panel" hidden>
+          <label class="field">
+            <span class="field-label">Hệ số Chủ Nhật (1 = bình thường)</span>
+            <input id="pr-sun-mult" class="input tabular" type="number" inputmode="decimal" min="1" max="5" step="0.1">
+          </label>
+          <div id="pr-sun-presets" class="preset-pills">
+            <button type="button" class="preset-pill" data-sun-mult="1">&times;1</button>
+            <button type="button" class="preset-pill" data-sun-mult="1.5">&times;1.5</button>
+            <button type="button" class="preset-pill" data-sun-mult="2">&times;2</button>
+          </div>
+          <div class="settings-divider-soft"></div>
+          <div class="shifts-head">
+            <span class="field-label">Ngày đặc biệt / Lễ Tết</span>
+            <div class="btn-group-inline">
+              <button id="btn-preset-vn-holidays" type="button" class="btn btn-secondary btn-xs">+ Lễ VN</button>
+              <button id="btn-add-special-day" type="button" class="btn btn-secondary btn-xs">+ Thêm</button>
+            </div>
+          </div>
+          <div id="pr-special-list" class="shifts-list"></div>
+        </div>
+
+        <div id="pr-panel-late" class="pr-panel" hidden>
+          <label class="switch-row switch-row-flat">
             <div>
-              <span class="switch-label">Phạt đi trễ tự động</span>
-              <span class="switch-hint">Chỉ tính khi đã vượt mức trễ cho phép</span>
+              <span class="switch-label">Bật phạt đi trễ tự động</span>
+              <span class="switch-hint">Chỉ trừ khi vượt mức trễ cho phép</span>
             </div>
             <input id="pr-late-en" class="switch-input" type="checkbox">
           </label>
-          <div id="pr-late-body" class="pr-body form-stack" hidden>
+          <div id="pr-late-body" class="form-stack" hidden>
+            <div class="settings-divider-soft"></div>
             <div id="seg-pr-late-mode" class="segmented" role="tablist" aria-label="Cách tính phạt đi trễ">
-              <button type="button" class="seg-btn is-active" data-late-mode="per_time">Theo lần trễ</button>
-              <button type="button" class="seg-btn" data-late-mode="per_min">Theo phút trễ</button>
+              <button type="button" class="seg-btn is-active" data-late-mode="per_time">Theo lần</button>
+              <button type="button" class="seg-btn" data-late-mode="per_min">Theo phút</button>
             </div>
             <div class="form-row-2">
               <label class="field">
-                <span id="pr-late-amt-label" class="field-label">Mức phạt (VNĐ)</span>
-                <input id="pr-late-amt" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
+                <span id="pr-late-amt-label" class="field-label">Mức phạt</span>
+                <div class="input-vnd-wrap">
+                  <input id="pr-late-amt" class="input input-vnd tabular" type="text" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="20.000">
+                  <span class="input-vnd-unit">đ</span>
+                </div>
               </label>
               <label class="field">
-                <span class="field-label">Trần tối đa/ca (0 = tắt)</span>
-                <input id="pr-late-max" class="input tabular" type="number" inputmode="numeric" min="0" step="5000">
+                <span class="field-label">Trần tối đa/ca</span>
+                <div class="input-vnd-wrap">
+                  <input id="pr-late-max" class="input input-vnd tabular" type="text" inputmode="numeric" autocomplete="off" data-money-input="1" placeholder="0 = tắt">
+                  <span class="input-vnd-unit">đ</span>
+                </div>
               </label>
             </div>
             <div id="pr-late-preview" class="pr-preview"></div>
           </div>
         </div>
-
-        <div class="pr-card form-stack">
-          <div class="pr-head-row">
-            <div>
-              <span class="switch-label">Chủ Nhật &amp; ngày lễ</span>
-              <span class="switch-hint">Tự nhân hệ số cho cả ca trong ngày đó</span>
-            </div>
-          </div>
-          <label class="field">
-            <span class="field-label">Hệ số Chủ Nhật (1 = không nhân)</span>
-            <input id="pr-sun-mult" class="input tabular" type="number" inputmode="decimal" min="1" max="5" step="0.1">
-          </label>
-          <div class="shifts-head">
-            <span class="field-label">Ngày đặc biệt / Lễ Tết</span>
-            <div class="btn-group-inline">
-              <button id="btn-preset-vn-holidays" type="button" class="btn btn-secondary btn-xs">+ Lễ VN</button>
-              <button id="btn-add-special-day" type="button" class="btn btn-secondary btn-xs">+ Thêm ngày</button>
-            </div>
-          </div>
-          <div id="pr-special-list" class="shifts-list"></div>
-        </div>
       </div>
       <div class="sheet-foot">
         <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
-        <button id="btn-save-pay-rules" type="button" class="btn btn-primary">Lưu quy tắc lương</button>
+        <button id="btn-save-pay-rules" type="button" class="btn btn-primary">Lưu quy tắc</button>
       </div>
     </div>
 
@@ -1462,6 +1521,6 @@
 
   </div>
 
-  <script src="app.js?v=210" defer></script>
+  <script src="app.js?v=211" defer></script>
 </body>
 </html>
