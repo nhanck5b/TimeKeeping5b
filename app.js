@@ -71,7 +71,8 @@
     alert: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path></svg>',
     camera: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><path d="M4 7h4l2-2h4l2 2h4v12H4z"></path><circle cx="12" cy="13" r="3.2"></circle></svg>',
     user: '<svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"></circle><path d="M5 19.5c.8-3.4 3.4-5.5 7-5.5s6.2 2.1 7 5.5"></path></svg>',
-    chev: '<svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>'
+    chev: '<svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>',
+    trash: '<svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true"><path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M6 6l1 14h10l1-14"></path></svg>'
   };
 
   // ==================== STATE ====================
@@ -82,6 +83,10 @@
     payrollMode: "payroll",
     logFilter: "all",
     logStaffUid: "",
+    logFromDate: "",
+    logToDate: "",
+    staffSearch: "",
+    expenseFilter: "all",
     dashboard: null,
     logs: [],
     logsOffset: 0,
@@ -344,9 +349,10 @@
         return { eventId: x.eventId, uid: x.uid, name: x.name, time: x.time, flag: x.flag, img: "" };
       }),
       unnamedCards: (d.unnamedCards || []).map(function (x) {
-        return { uid: x.uid, lastTime: x.lastTime };
+        return { uid: x.uid, lastTime: x.lastTime, avatar: "", wage: x.wage || 0 };
       }),
       todayStats: d.todayStats || { swipes: 0, lateCount: 0 },
+      storageStats: d.storageStats || null,
       staffList: (d.staffList || []).map(function (x) {
         return { uid: x.uid, name: x.name };
       }),
@@ -902,11 +908,46 @@
         rememberImg(d.pendingPhotos[i].eventId, d.pendingPhotos[i].img);
       }
     }
+    if (Array.isArray(d.unnamedCards)) {
+      for (let i = 0; i < d.unnamedCards.length; i++) {
+        rememberAvatar(d.unnamedCards[i].uid, d.unnamedCards[i].avatar);
+      }
+    }
 
     saveJsonCache(LS.CACHE_DASH, stripDashboardForCache(d));
     populateStaffSelects();
     renderHeader();
     renderToday();
+    renderNavBadges();
+    renderStaffPendingCards();
+  }
+
+  function renderNavBadges() {
+    const d = state.dashboard;
+    const todayBadge = $("badge-today");
+    if (todayBadge) {
+      const cnt = d
+        ? ((Array.isArray(d.unnamedCards) ? d.unnamedCards.length : 0) +
+           (Array.isArray(d.missingOut) ? d.missingOut.length : 0) +
+           (Array.isArray(d.pendingPhotos) ? d.pendingPhotos.length : 0))
+        : 0;
+      todayBadge.hidden = cnt <= 0;
+      todayBadge.textContent = cnt > 99 ? "99+" : String(cnt);
+    }
+
+    const expBadge = $("badge-expenses");
+    if (expBadge) {
+      let expCnt = 0;
+      if (state.expenses && Array.isArray(state.expenses.items)) {
+        for (let i = 0; i < state.expenses.items.length; i++) {
+          if (String(state.expenses.items[i].status || "") !== "\u0110\u00e3 chi") expCnt++;
+        }
+      } else if (d && d.storageStats && typeof d.storageStats.pendingExpenseCount === "number") {
+        expCnt = d.storageStats.pendingExpenseCount;
+      }
+      expBadge.hidden = expCnt <= 0;
+      expBadge.textContent = expCnt > 99 ? "99+" : String(expCnt);
+    }
   }
 
   function renderHeader() {
@@ -959,13 +1000,20 @@
       const unnamed = Array.isArray(d.unnamedCards) ? d.unnamedCards : [];
       for (let i = 0; i < unnamed.length; i++) {
         const c = unnamed[i];
-        html += '<div class="item-card is-clickable" data-action="name-card" data-uid="' + escHtml(c.uid) + '">' +
-          '<div class="avatar-circle">' + SVG.card + "</div>" +
-          '<div class="item-body">' +
-            '<div class="item-title">Th\u1ebb m\u1edbi ch\u01b0a \u0111\u1eb7t t\u00ean</div>' +
+        const avUri = getAvatarUri(c.uid, c.avatar);
+        const mediaHtml = avUri
+          ? '<img class="pending-enroll-avatar" src="' + escHtml(avUri) + '" alt="\u1ea2nh nh\u00e2n vi\u00ean m\u1edbi">'
+          : '<div class="pending-enroll-avatar">' + SVG.user + "</div>";
+        html += '<div class="pending-enroll-card">' +
+          mediaHtml +
+          '<div class="item-body is-clickable" data-action="name-card" data-uid="' + escHtml(c.uid) + '">' +
+            '<div class="item-title">Nh\u00e2n vi\u00ean m\u1edbi ch\u1edd duy\u1ec7t</div>' +
             '<div class="item-sub tabular">' + escHtml(c.uid + (c.lastTime ? " \u2022 " + c.lastTime : "")) + "</div>" +
           "</div>" +
-          '<span class="btn btn-secondary btn-xs">\u0110\u1eb7t t\u00ean</span>' +
+          '<div class="alert-actions-col">' +
+            '<button type="button" class="btn btn-primary btn-xs" data-action="name-card" data-uid="' + escHtml(c.uid) + '">Nh\u1eadp h\u1ed3 s\u01a1</button>' +
+            '<button type="button" class="btn btn-danger-soft btn-xs" data-action="delete-staff" data-uid="' + escHtml(c.uid) + '">X\u00f3a</button>' +
+          "</div>" +
         "</div>";
       }
 
@@ -1024,7 +1072,10 @@
               '<div class="item-title">' + escHtml(item.name || item.uid) + "</div>" +
               '<div class="item-sub tabular">V\u00e0o ca l\u00fac ' + escHtml(item.time || "--") + "</div>" +
             "</div>" +
-            '<span class="pill pill-ok">\u0110ang l\u00e0m</span>' +
+            '<div class="alert-actions-col">' +
+              '<span class="pill pill-ok">\u0110ang l\u00e0m</span>' +
+              '<button type="button" class="btn btn-secondary btn-xs" data-action="manual-for" data-uid="' + escHtml(item.uid) + '">Ch\u1ea5m ra</button>' +
+            "</div>" +
           "</div>";
         }
         inShiftEl.innerHTML = sHtml;
@@ -1084,25 +1135,13 @@
     const moreBtn = $("btn-load-more-logs");
     if (!listEl) return;
 
-    const todayYmd = getTodayYmdGmt7();
-    const filter = state.logFilter;
-    const uidFilter = state.logStaffUid;
-
-    const filtered = state.logs.filter(function (item) {
-      if (uidFilter && String(item.uid || "").toUpperCase() !== uidFilter) return false;
-      if (filter === "today") {
-        return formatYmdGmt7(item.tsIso) === todayYmd;
-      }
-      if (filter === "alert") {
-        return Boolean(item.flag && !item.approved);
-      }
-      return true;
-    });
+    const filtered = state.logs;
 
     if (filtered.length === 0) {
-      const msg = state.logs.length === 0
-        ? "Ch\u01b0a c\u00f3 l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0o"
-        : "Kh\u00f4ng c\u00f3 l\u01b0\u1ee3t ph\u00f9 h\u1ee3p b\u1ed9 l\u1ecdc";
+      const hasAnyFilter = Boolean(state.logStaffUid || state.logFromDate || state.logToDate || state.logFilter !== "all");
+      const msg = hasAnyFilter
+        ? "Kh\u00f4ng c\u00f3 l\u01b0\u1ee3t ph\u00f9 h\u1ee3p b\u1ed9 l\u1ecdc"
+        : "Ch\u01b0a c\u00f3 l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0o";
       listEl.innerHTML = '<div class="empty-card">' + escHtml(msg) + "</div>";
     } else {
       let html = "";
@@ -1147,6 +1186,13 @@
     }
   }
 
+  function addDaysYmd(ymd, deltaDays) {
+    const p = String(ymd || "").split("-");
+    if (p.length !== 3) return "";
+    const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + deltaDays));
+    return d.toISOString().slice(0, 10);
+  }
+
   async function loadLogs(reset, silent) {
     const offset = reset ? 0 : state.logsOffset;
     const moreBtn = $("btn-load-more-logs");
@@ -1154,7 +1200,15 @@
       moreBtn.disabled = true;
       moreBtn.textContent = "\u0110ang t\u1ea3i...";
     }
-    const res = await callApi("appGetLogs", { offset: offset, limit: LOG_PAGE_SIZE });
+    const payload = {
+      offset: offset,
+      limit: LOG_PAGE_SIZE,
+      filter: state.logFilter === "7d" ? "all" : state.logFilter,
+      uid: state.logStaffUid || "",
+      fromDate: state.logFromDate || "",
+      toDate: state.logToDate || ""
+    };
+    const res = await callApi("appGetLogs", payload);
     if (!reset && moreBtn) {
       moreBtn.disabled = false;
       moreBtn.textContent = "Xem th\u00eam nh\u1eadt k\u00fd c\u0169";
@@ -1249,6 +1303,13 @@
     }
 
     const hasFlag = Boolean(rec.flag && !rec.approved);
+    const editBox = $("lb-edit-box");
+    const editTimeEl = $("lb-edit-time");
+    if (editBox) editBox.hidden = true;
+    if (editTimeEl && rec.tsIso) {
+      const p = getPartsGmt7(new Date(rec.tsIso));
+      editTimeEl.value = p ? (p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute) : "";
+    }
     if (approveBtn) {
       approveBtn.hidden = !hasFlag;
       approveBtn.disabled = false;
@@ -1258,7 +1319,9 @@
     const timeText = rec.tsIso ? formatDisplayDateTime(rec.tsIso) : (rec.time || "--");
     const pill = statusPillInfo(rec.status || (hasFlag ? "C\u1ea7n ki\u1ec3m tra" : "--"), rec.flag, rec.approved);
     let initNote = "";
-    if (shouldFetchImg) {
+    if (rec.note) {
+      initNote = "Ghi ch\u00fa: " + rec.note;
+    } else if (shouldFetchImg) {
       initNote = "\u0110ang t\u1ea3i \u1ea3nh ch\u1ea5m c\u00f4ng...";
     } else if (!existingImg && !rec.hasImg && found.source === "log") {
       initNote = "L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.";
@@ -1381,6 +1444,34 @@
     await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
   }
 
+  async function saveEditedLogTime() {
+    const id = state.lightboxEventId;
+    if (!id || state.busy.has("edit_log_" + id)) return;
+    const rawVal = String($("lb-edit-time").value || "").trim();
+    const isoTime = datetimeLocalToIsoGmt7(rawVal);
+    if (!isoTime) {
+      showToast("Vui l\u00f2ng ch\u1ecdn ng\u00e0y gi\u1edd h\u1ee3p l\u1ec7.", "err");
+      return;
+    }
+    const btn = $("btn-lb-edit-save");
+    state.busy.add("edit_log_" + id);
+    if (btn) btn.disabled = true;
+
+    const res = await callApi("appEditLogTime", { eventId: id, isoTime: isoTime });
+    state.busy.delete("edit_log_" + id);
+    if (btn) btn.disabled = false;
+
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+
+    $("lb-edit-box").hidden = true;
+    closeModal("modal-lightbox");
+    showToast("\u0110\u00e3 c\u1eadp nh\u1eadt gi\u1edd ch\u1ea5m c\u00f4ng v\u00e0 gh\u00e9p l\u1ea1i ca.", "ok");
+    await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
+  }
+
   // ==================== MANUAL CHECKIN ====================
   function openManualModal(prefillUid) {
     populateStaffSelects();
@@ -1469,6 +1560,40 @@
     state.payroll.staffCount = state.payroll.items.length;
   }
 
+  function renderStaffPendingCards() {
+    const wrap = $("staff-pending-wrap");
+    if (!wrap) return;
+    const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
+      ? state.dashboard.unnamedCards
+      : [];
+    if (unnamed.length === 0) {
+      wrap.hidden = true;
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.hidden = false;
+    let html = "";
+    for (let i = 0; i < unnamed.length; i++) {
+      const c = unnamed[i];
+      const avUri = getAvatarUri(c.uid, c.avatar);
+      const mediaHtml = avUri
+        ? '<img class="pending-enroll-avatar" src="' + escHtml(avUri) + '" alt="\u1ea2nh nh\u00e2n vi\u00ean m\u1edbi">'
+        : '<div class="pending-enroll-avatar">' + SVG.user + "</div>";
+      html += '<div class="pending-enroll-card">' +
+        mediaHtml +
+        '<div class="item-body is-clickable" data-action="name-card" data-uid="' + escHtml(c.uid) + '">' +
+          '<div class="item-title">Th\u1ebb m\u1edbi ch\u1edd duy\u1ec7t</div>' +
+          '<div class="item-sub tabular">' + escHtml(c.uid + (c.lastTime ? " \u2022 " + c.lastTime : "")) + "</div>" +
+        "</div>" +
+        '<div class="alert-actions-col">' +
+          '<button type="button" class="btn btn-primary btn-xs" data-action="name-card" data-uid="' + escHtml(c.uid) + '">Nh\u1eadp h\u1ed3 s\u01a1</button>' +
+          '<button type="button" class="btn btn-danger-soft btn-xs" data-action="delete-staff" data-uid="' + escHtml(c.uid) + '">X\u00f3a</button>' +
+        "</div>" +
+      "</div>";
+    }
+    wrap.innerHTML = html;
+  }
+
   function renderPayroll() {
     const p = state.payroll;
     const periodEl = $("payroll-period-label");
@@ -1477,10 +1602,13 @@
     const payListEl = $("payroll-list");
     const stfListEl = $("staff-list");
     const addStaffBtn = $("btn-open-add-staff");
+    const staffTools = $("staff-tools");
 
     if (addStaffBtn) addStaffBtn.hidden = state.payrollMode !== "staff";
+    if (staffTools) staffTools.hidden = state.payrollMode !== "staff";
     if (payListEl) payListEl.hidden = state.payrollMode !== "payroll";
     if (stfListEl) stfListEl.hidden = state.payrollMode !== "staff";
+    renderStaffPendingCards();
 
     if (!p) return;
 
@@ -1534,12 +1662,20 @@
 
     // Staff mode cards
     if (stfListEl) {
-      if (items.length === 0) {
-        stfListEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 danh s\u00e1ch nh\u00e2n s\u1ef1</div>';
+      const q = String(state.staffSearch || "").trim().toLowerCase();
+      const filteredStaff = q
+        ? items.filter(function (it) {
+            return String(it.name || "").toLowerCase().indexOf(q) !== -1 ||
+                   String(it.uid || "").toLowerCase().indexOf(q) !== -1 ||
+                   String(it.role || "").toLowerCase().indexOf(q) !== -1;
+          })
+        : items;
+      if (filteredStaff.length === 0) {
+        stfListEl.innerHTML = '<div class="empty-card">' + (q ? "Kh\u00f4ng t\u00ecm th\u1ea5y nh\u00e2n vi\u00ean ph\u00f9 h\u1ee3p" : "Ch\u01b0a c\u00f3 danh s\u00e1ch nh\u00e2n s\u1ef1") + "</div>";
       } else {
         let sHtml = "";
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i];
+        for (let i = 0; i < filteredStaff.length; i++) {
+          const it = filteredStaff[i];
           const avUri = getAvatarUri(it.uid, it.avatar);
           const avHtml = avUri
             ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">'
@@ -1635,11 +1771,17 @@
           const a = adjs[i];
           const amt = Number(a.amount) || 0;
           const colorStyle = amt >= 0 ? "color:#047857" : "color:#BE123C";
+          const delBtn = a.adjId
+            ? '<button type="button" class="icon-mini-del" data-action="delete-adj" data-adj-id="' + escHtml(a.adjId) + '" aria-label="X\u00f3a kho\u1ea3n n\u00e0y">' + SVG.trash + "</button>"
+            : "";
           aHtml += '<div class="ps-adj-item">' +
             "<div><strong>" + escHtml(a.type || "Kh\u00e1c") + "</strong> \u2022 " + escHtml(formatDisplayDate(a.date)) +
               (a.note ? ("<div class=\"field-hint\">" + escHtml(a.note) + "</div>") : "") +
             "</div>" +
-            '<strong style="' + colorStyle + '">' + escHtml(formatSignedVnd(amt)) + "</strong>" +
+            '<div class="ps-adj-right">' +
+              '<strong style="' + colorStyle + '">' + escHtml(formatSignedVnd(amt)) + "</strong>" +
+              delBtn +
+            "</div>" +
           "</div>";
         }
         adjListEl.innerHTML = aHtml;
@@ -1916,7 +2058,9 @@
 
     const titleEl = $("modal-staff-title");
     if (titleEl) {
-      titleEl.textContent = isEditExisting ? "S\u1eeda h\u1ed3 s\u01a1 nh\u00e2n vi\u00ean" : "Th\u00eam nh\u00e2n vi\u00ean m\u1edbi";
+      titleEl.textContent = isNewCardFromAlert
+        ? "Duy\u1ec7t h\u1ed3 s\u01a1 nh\u00e2n vi\u00ean m\u1edbi"
+        : (isEditExisting ? "S\u1eeda h\u1ed3 s\u01a1 nh\u00e2n vi\u00ean" : "Th\u00eam nh\u00e2n vi\u00ean m\u1edbi");
     }
 
     const uidEl = $("stf-uid");
@@ -1930,11 +2074,12 @@
     const avPreview = $("stf-avatar-preview");
     const avInput = $("stf-avatar-input");
     const repBtn = $("btn-open-replace-card");
+    const delBtn = $("btn-delete-staff");
 
     if (avInput) avInput.value = "";
     if (uidEl) {
       uidEl.value = cleanUid;
-      uidEl.readOnly = isEditExisting;
+      uidEl.readOnly = isEditExisting || isNewCardFromAlert;
     }
 
     if (isEditExisting) {
@@ -1951,21 +2096,138 @@
       if (avUri) avPreview.setAttribute("src", avUri);
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = false;
+      if (delBtn) {
+        delBtn.hidden = false;
+        delBtn.querySelector("span").textContent = "X\u00f3a nh\u00e2n vi\u00ean";
+      }
+    } else if (isNewCardFromAlert) {
+      nameEl.value = "";
+      roleEl.value = "Nh\u00e2n vi\u00ean";
+      wageEl.value = String(defaultWage > 0 ? defaultWage : 25000);
+      shiftEl.value = "Xoay ca";
+      statusEl.value = "\u25CF \u0110ang l\u00e0m";
+      bankBinEl.value = "";
+      bankAccEl.value = "";
+      // Show ESP32-captured face portrait from unnamedCards/avatarCache!
+      let newAv = getAvatarUri(cleanUid, "");
+      if (!newAv && state.dashboard && Array.isArray(state.dashboard.unnamedCards)) {
+        for (let i = 0; i < state.dashboard.unnamedCards.length; i++) {
+          if (state.dashboard.unnamedCards[i].uid === cleanUid) {
+            newAv = getAvatarUri(cleanUid, state.dashboard.unnamedCards[i].avatar);
+            break;
+          }
+        }
+      }
+      if (newAv) avPreview.setAttribute("src", newAv);
+      else avPreview.removeAttribute("src");
+      if (repBtn) repBtn.hidden = true;
+      if (delBtn) {
+        delBtn.hidden = false;
+        delBtn.querySelector("span").textContent = "X\u00f3a th\u1ebb n\u00e0y";
+      }
     } else {
       nameEl.value = "";
       roleEl.value = "Nh\u00e2n vi\u00ean";
-      wageEl.value = String(defaultWage);
+      wageEl.value = String(defaultWage > 0 ? defaultWage : 25000);
       shiftEl.value = "Xoay ca";
       statusEl.value = "\u25CF \u0110ang l\u00e0m";
       bankBinEl.value = "";
       bankAccEl.value = "";
       avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
+      if (delBtn) delBtn.hidden = true;
     }
 
     const saveBtn = $("btn-save-staff");
     if (saveBtn) saveBtn.disabled = false;
     openModal("modal-staff");
+  }
+
+  async function deleteStaff(uidRaw) {
+    const uid = String(uidRaw || state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : "")).trim().toUpperCase();
+    if (!uid || state.busy.has("del_staff_" + uid)) return;
+    if (!window.confirm("X\u00f3a nh\u00e2n vi\u00ean " + getStaffName(uid) + " (" + uid + ")?\n\nTh\u1ebb n\u00e0y s\u1ebd b\u1ecb kh\u00f3a ch\u1ea5m c\u00f4ng ngay l\u1eadp t\u1ee9c.")) {
+      return;
+    }
+    state.busy.add("del_staff_" + uid);
+    const res = await callApi("appDeleteStaff", { uid: uid });
+    state.busy.delete("del_staff_" + uid);
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+    delete state.avatarCache[uid];
+    if (state.modalStack.indexOf("modal-staff") !== -1) closeModal("modal-staff");
+    showToast("\u0110\u00e3 x\u00f3a nh\u00e2n vi\u00ean v\u00e0 kh\u00f3a th\u1ebb " + uid + ".", "ok");
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
+  }
+
+  async function deleteAdjustment(adjId) {
+    const id = String(adjId || "").trim();
+    if (!id || state.busy.has("del_adj_" + id)) return;
+    if (!window.confirm("X\u00f3a kho\u1ea3n \u0111i\u1ec1u ch\u1ec9nh n\u00e0y?")) return;
+    state.busy.add("del_adj_" + id);
+    const res = await callApi("appDeleteAdjustment", { adjId: id });
+    state.busy.delete("del_adj_" + id);
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+    showToast("\u0110\u00e3 x\u00f3a kho\u1ea3n \u0111i\u1ec1u ch\u1ec9nh.", "ok");
+    await loadPayroll(true);
+  }
+
+  function openEnrollGuideModal() {
+    renderEnrollPendingList();
+    openModal("modal-enroll-guide");
+  }
+
+  function renderEnrollPendingList() {
+    const box = $("enroll-pending-list");
+    if (!box) return;
+    const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
+      ? state.dashboard.unnamedCards
+      : [];
+    if (unnamed.length === 0) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.hidden = false;
+    let html = "";
+    for (let i = 0; i < unnamed.length; i++) {
+      const c = unnamed[i];
+      const avUri = getAvatarUri(c.uid, c.avatar);
+      const mediaHtml = avUri
+        ? '<img class="pending-enroll-avatar" src="' + escHtml(avUri) + '" alt="\u1ea2nh nh\u00e2n vi\u00ean">'
+        : '<div class="pending-enroll-avatar">' + SVG.user + "</div>";
+      html += '<div class="pending-enroll-card">' +
+        mediaHtml +
+        '<div class="item-body">' +
+          '<div class="item-title">Th\u1ebb v\u1eeba qu\u1eb9t ch\u1edd nh\u1eadp</div>' +
+          '<div class="item-sub tabular">' + escHtml(c.uid) + "</div>" +
+        "</div>" +
+        '<button type="button" class="btn btn-primary btn-xs" data-action="name-card" data-uid="' + escHtml(c.uid) + '">Nh\u1eadp ngay</button>' +
+      "</div>";
+    }
+    box.innerHTML = html;
+  }
+
+  async function checkNewEnrolledCard() {
+    const btn = $("btn-enroll-check");
+    if (btn) btn.disabled = true;
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
+    if (btn) btn.disabled = false;
+    renderEnrollPendingList();
+    const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
+      ? state.dashboard.unnamedCards
+      : [];
+    if (unnamed.length > 0) {
+      closeModal("modal-enroll-guide");
+      openStaffModal(unnamed[0].uid, true);
+    } else {
+      showToast("Ch\u01b0a th\u1ea5y th\u1ebb m\u1edbi. H\u00e3y qu\u1eb9t Th\u1ebb Ch\u1ee7 r\u1ed3i ch\u1ea1m th\u1ebb tr\u1eafng l\u00ean m\u00e1y.", "warn");
+    }
   }
 
   async function submitSaveStaff() {
@@ -2032,6 +2294,23 @@
     if (!oldUid) return;
     $("rep-old-uid").value = oldUid;
     $("rep-new-uid").value = "";
+    const pWrap = $("rep-pending-wrap");
+    const pSel = $("rep-pending-select");
+    const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
+      ? state.dashboard.unnamedCards.filter(function (c) { return c.uid !== oldUid; })
+      : [];
+    if (pWrap && pSel) {
+      if (unnamed.length > 0) {
+        pWrap.hidden = false;
+        let opts = '<option value="">-- Ch\u1ecdn th\u1ebb v\u1eeba qu\u1eb9t --</option>';
+        for (let i = 0; i < unnamed.length; i++) {
+          opts += '<option value="' + escHtml(unnamed[i].uid) + '">' + escHtml(unnamed[i].uid + (unnamed[i].lastTime ? " (" + unnamed[i].lastTime + ")" : "")) + "</option>";
+        }
+        pSel.innerHTML = opts;
+      } else {
+        pWrap.hidden = true;
+      }
+    }
     const btn = $("btn-confirm-replace");
     if (btn) btn.disabled = false;
     openModal("modal-replace-card");
@@ -2077,6 +2356,7 @@
     state.expensesLoadedOnce = true;
     saveJsonCache(LS.CACHE_EXPENSES, data);
     renderExpenses();
+    renderNavBadges();
   }
 
   function renderExpenses() {
@@ -2090,9 +2370,15 @@
     if (pendingEl) pendingEl.textContent = formatVnd(exp.pendingAmount || 0);
 
     if (!listEl) return;
-    const items = Array.isArray(exp.items) ? exp.items : [];
+    const rawItems = Array.isArray(exp.items) ? exp.items : [];
+    const items = rawItems.filter(function (it) {
+      const isPending = String(it.status || "") !== "\u0110\u00e3 chi";
+      if (state.expenseFilter === "pending") return isPending;
+      if (state.expenseFilter === "done") return !isPending;
+      return true;
+    });
     if (items.length === 0) {
-      listEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 kho\u1ea3n chi n\u00e0o</div>';
+      listEl.innerHTML = '<div class="empty-card">' + (rawItems.length > 0 ? "Kh\u00f4ng c\u00f3 kho\u1ea3n chi ph\u00f9 h\u1ee3p b\u1ed9 l\u1ecdc" : "Ch\u01b0a c\u00f3 kho\u1ea3n chi n\u00e0o") + "</div>";
       return;
     }
 
@@ -2110,13 +2396,29 @@
         "</div>" +
         '<div class="item-end" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">' +
           '<div class="item-amount">' + escHtml(formatVnd(it.amount)) + "</div>" +
-          (isPending
-            ? '<button type="button" class="btn btn-primary btn-xs" data-action="approve-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '">Duy\u1ec7t \u0111\u00e3 chi</button>'
-            : '<span class="pill pill-ok">\u0110\u00e3 chi</span>') +
+          '<div class="exp-actions-row">' +
+            (isPending
+              ? '<button type="button" class="btn btn-primary btn-xs" data-action="approve-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '">Duy\u1ec7t chi</button>'
+              : '<span class="pill pill-ok">\u0110\u00e3 chi</span>') +
+            '<button type="button" class="icon-mini-del" data-action="delete-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '" aria-label="X\u00f3a kho\u1ea3n chi">' + SVG.trash + "</button>" +
+          "</div>" +
         "</div>" +
       "</div>";
     }
     listEl.innerHTML = html;
+  }
+
+  async function deleteExpense(rowIndex, amount) {
+    const rIdx = Number(rowIndex);
+    const amt = Number(amount);
+    if (!rIdx || !window.confirm("X\u00f3a kho\u1ea3n chi " + formatVnd(amt) + "?")) return;
+    const res = await callApi("appDeleteExpense", { rowIndex: rIdx, amount: amt });
+    if (!res.ok) {
+      showToast(res.message, "err");
+      return;
+    }
+    showToast("\u0110\u00e3 x\u00f3a kho\u1ea3n chi.", "ok");
+    await loadExpenses(true);
   }
 
   async function loadExpenses(silent) {
@@ -2224,6 +2526,7 @@
     }
 
     saveJsonCache(LS.CACHE_EXPENSES, state.expenses);
+    renderNavBadges();
     showToast("\u0110\u00e3 duy\u1ec7t kho\u1ea3n chi.", "ok");
   }
 
@@ -2242,6 +2545,16 @@
       $("set-round").checked = Boolean(s.round1000);
       $("set-default-wage").value = String(s.defaultWage !== undefined ? s.defaultWage : 0);
       $("set-retention").value = String(s.retentionDays !== undefined ? s.retentionDays : 30);
+      if ($("set-dup-sec")) $("set-dup-sec").value = String(s.dupSec !== undefined ? s.dupSec : 60);
+    }
+    const devCard = $("set-device-card");
+    if (devCard && state.dashboard) {
+      const st = state.dashboard.storageStats || { logRows: 0, imgRows: 0, staffCount: 0 };
+      devCard.innerHTML =
+        '<div class="device-meta-item"><span class="device-meta-label">M\u00e1y ch\u1ea5m c\u00f4ng</span><span class="device-meta-value">' + escHtml(state.dashboard.deviceId || "Ch\u01b0a r\u00f5") + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">\u0110\u1ed3ng b\u1ed9 cu\u1ed1i</span><span class="device-meta-value">' + escHtml(formatRelativeSync(state.dashboard.lastSyncIso)) + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">Nh\u00e2n s\u1ef1 / Nh\u1eadt k\u00fd</span><span class="device-meta-value">' + escHtml(String(st.staffCount || 0) + " NV \u2022 " + String(st.logRows || 0) + " d\u00f2ng") + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">\u1ea2nh \u0111ang l\u01b0u</span><span class="device-meta-value">' + escHtml(String(st.imgRows || 0) + " \u1ea3nh") + "</span></div>";
     }
     const newKeyBox = $("set-new-key-box");
     if (newKeyBox) {
@@ -2254,6 +2567,7 @@
 
   async function saveSettings() {
     if (state.busy.has("save_settings")) return;
+    const dupSecRaw = $("set-dup-sec") ? Number($("set-dup-sec").value) : 60;
     const payload = {
       storeName: String($("set-store-name").value || "").trim(),
       periodStart: String($("set-period-start").value || "").trim(),
@@ -2263,6 +2577,7 @@
       afternoonStart: String($("set-afternoon").value || "12:00").trim(),
       eveningStart: String($("set-evening").value || "17:00").trim(),
       graceMin: Math.max(0, Math.round(Number($("set-grace").value) || 0)),
+      dupSec: Math.min(600, Math.max(5, Math.round(dupSecRaw || 60))),
       round1000: Boolean($("set-round").checked),
       defaultWage: Math.max(0, Math.round(Number($("set-default-wage").value) || 0)),
       retentionDays: Math.max(0, Math.round(Number($("set-retention").value) || 30))
@@ -2309,6 +2624,8 @@
     if (mode === "prune") {
       const daysVal = Number($("set-retention").value);
       if (isFinite(daysVal) && daysVal >= 0) payload.days = Math.round(daysVal);
+    } else if (mode === "archive") {
+      payload.advancePeriod = window.confirm("T\u1ef1 \u0111\u1ed9ng chuy\u1ec3n ng\u00e0y k\u1ef3 l\u01b0\u01a1ng sang th\u00e1ng ti\u1ebfp theo lu\u00f4n kh\u00f4ng?\n\n(OK = Chuy\u1ec3n th\u00e1ng m\u1edbi \u2022 Cancel = Gi\u1eef nguy\u00ean ng\u00e0y k\u1ef3)");
     }
 
     const btn = $(btnId);
@@ -2335,6 +2652,361 @@
       state.imgCache = {};
       await loadLogs(true, true);
     }
+  }
+
+  // ==================== OFFLINE OOXML .XLSX EXPORTER (ZERO CDN / ZERO DEPS) ====================
+  const XLSX_CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function xlsxCrc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = XLSX_CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function xlsxUtf8(str) {
+    if (typeof TextEncoder === "function") return new TextEncoder().encode(String(str));
+    const bin = unescape(encodeURIComponent(String(str)));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function xlsxEscXml(s) {
+    return String(s === undefined || s === null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;")
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+  }
+
+  function xlsxColLetter(idx) {
+    let n = idx + 1;
+    let s = "";
+    while (n > 0) {
+      const m = (n - 1) % 26;
+      s = String.fromCharCode(65 + m) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  function xlsxBuildSheetXml(rows, colWidths) {
+    let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+    if (Array.isArray(colWidths) && colWidths.length > 0) {
+      xml += "<cols>";
+      for (let i = 0; i < colWidths.length; i++) {
+        xml += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + colWidths[i] + '" customWidth="1"/>';
+      }
+      xml += "</cols>";
+    }
+    xml += "<sheetData>";
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      xml += '<row r="' + (r + 1) + '">';
+      for (let c = 0; c < row.length; c++) {
+        const ref = xlsxColLetter(c) + (r + 1);
+        const val = row[c];
+        const isHdr = r === 0;
+        if (typeof val === "number" && isFinite(val)) {
+          const sAttr = isHdr ? ' s="1"' : ' s="2"';
+          xml += '<c r="' + ref + '"' + sAttr + "><v>" + val + "</v></c>";
+        } else {
+          const sAttr = isHdr ? ' s="1"' : "";
+          xml += '<c r="' + ref + '" t="inlineStr"' + sAttr + '><is><t>' + xlsxEscXml(val) + "</t></is></c>";
+        }
+      }
+      xml += "</row>";
+    }
+    xml += "</sheetData></worksheet>";
+    return xml;
+  }
+
+  function xlsxBuildZipBytes(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    for (let i = 0; i < files.length; i++) {
+      const nameBytes = xlsxUtf8(files[i].name);
+      const dataBytes = xlsxUtf8(files[i].content);
+      const crc = xlsxCrc32(dataBytes);
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lh.set(nameBytes, 30);
+      locals.push(lh, dataBytes);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+      centrals.push(ch);
+
+      offset += lh.length + dataBytes.length;
+    }
+    let cdSize = 0;
+    for (let i = 0; i < centrals.length; i++) cdSize += centrals[i].length;
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+
+    const totalLen = offset + cdSize + eocd.length;
+    const out = new Uint8Array(totalLen);
+    let pos = 0;
+    for (let i = 0; i < locals.length; i++) { out.set(locals[i], pos); pos += locals[i].length; }
+    for (let i = 0; i < centrals.length; i++) { out.set(centrals[i], pos); pos += centrals[i].length; }
+    out.set(eocd, pos);
+    return out;
+  }
+
+  function buildXlsxBytes(sheets) {
+    const files = [];
+    let ctOverrides = "";
+    let wbSheets = "";
+    let wbRels = "";
+    for (let i = 0; i < sheets.length; i++) {
+      const idx = i + 1;
+      const safeName = xlsxEscXml(String(sheets[i].name || ("Sheet" + idx)).slice(0, 31));
+      ctOverrides += '<Override PartName="/xl/worksheets/sheet' + idx + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      wbSheets += '<sheet name="' + safeName + '" sheetId="' + idx + '" r:id="rId' + idx + '"/>';
+      wbRels += '<Relationship Id="rId' + idx + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + idx + '.xml"/>';
+      files.push({
+        name: "xl/worksheets/sheet" + idx + ".xml",
+        content: xlsxBuildSheetXml(sheets[i].rows || [[]], sheets[i].widths || [])
+      });
+    }
+    const stylesIdx = sheets.length + 1;
+    wbRels += '<Relationship Id="rId' + stylesIdx + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+
+    files.unshift(
+      {
+        name: "[Content_Types].xml",
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+          '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+          ctOverrides + "</Types>"
+      },
+      {
+        name: "_rels/.rels",
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          "</Relationships>"
+      },
+      {
+        name: "xl/workbook.xml",
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+          "<sheets>" + wbSheets + "</sheets></workbook>"
+      },
+      {
+        name: "xl/_rels/workbook.xml.rels",
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          wbRels + "</Relationships>"
+      },
+      {
+        name: "xl/styles.xml",
+        content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+          '<fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>' +
+          '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/></patternFill></fill></fills>' +
+          '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+          '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+          '<cellXfs count="3">' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+            '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+          "</cellXfs></styleSheet>"
+      }
+    );
+    return xlsxBuildZipBytes(files);
+  }
+
+  function downloadXlsx(filename, sheets) {
+    const bytes = buildXlsxBytes(sheets);
+    const blob = new Blob([bytes], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  function slugFilePart(str) {
+    return String(str || "5B")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 28) || "5B";
+  }
+
+  async function exportPayrollExcel() {
+    if (state.busy.has("exp_pay")) return;
+    const btn = $("btn-export-payroll");
+    state.busy.add("exp_pay");
+    if (btn) btn.disabled = true;
+    showToast("\u0110ang t\u1ea1o file Excel b\u1ea3ng l\u01b0\u01a1ng...", "ok");
+    const res = await callApi("appGetExportData", { scope: "payroll" }, { timeoutMs: 25000 });
+    state.busy.delete("exp_pay");
+    if (btn) btn.disabled = false;
+    if (!res.ok) { showToast(res.message, "err"); return; }
+
+    const d = res.data;
+    const payRows = [["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"]];
+    (d.payroll || []).forEach(function (it) {
+      payRows.push([it.uid, it.name, it.role, Number(it.wage) || 0, Number(it.hours) || 0, Number(it.lateCount) || 0, Number(it.missingCount) || 0, Number(it.adjTotal) || 0, Number(it.netPay) || 0, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+    });
+
+    const logRows = [["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    (d.logs || []).forEach(function (l) {
+      logRows.push([l.date, l.time, l.uid, l.name, l.type, Number(l.hours) || 0, Number(l.lateMin) || 0, l.status, l.note || ""]);
+    });
+
+    const miscRows = [["Ph\u00e2n lo\u1ea1i", "Ng\u00e0y", "Ng\u01b0\u1eddi/NV", "Lo\u1ea1i", "S\u1ed1 ti\u1ec1n", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    (d.adjustments || []).forEach(function (a) {
+      miscRows.push(["\u0110i\u1ec1u ch\u1ec9nh", a.date, a.name + " (" + a.uid + ")", a.type, Number(a.amount) || 0, "", a.note || ""]);
+    });
+    (d.expenses || []).forEach(function (e) {
+      miscRows.push(["Thu chi", e.date, e.payer || "", "Chi qu\u00e1n", Number(e.amount) || 0, e.status || "", e.note || ""]);
+    });
+
+    const fname = "BangLuong_" + slugFilePart(d.storeName) + "_" + (d.periodKey || getTodayYmdGmt7()) + ".xlsx";
+    downloadXlsx(fname, [
+      { name: "Bang Luong", rows: payRows, widths: [12, 22, 14, 13, 10, 8, 9, 16, 15, 12, 14, 18] },
+      { name: "Nhat Ky Cong", rows: logRows, widths: [12, 10, 12, 22, 8, 9, 12, 18, 22] },
+      { name: "Thu Chi & Dieu Chinh", rows: miscRows, widths: [14, 16, 22, 14, 14, 12, 24] }
+    ]);
+    showToast("\u0110\u00e3 t\u1ea3i file " + fname, "ok");
+  }
+
+  async function exportLogsExcel() {
+    if (state.busy.has("exp_log")) return;
+    const btn = $("btn-export-logs");
+    state.busy.add("exp_log");
+    if (btn) btn.disabled = true;
+    const res = await callApi("appGetExportData", {
+      scope: "logs",
+      uid: state.logStaffUid || "",
+      filter: state.logFilter === "7d" ? "all" : state.logFilter,
+      fromDate: state.logFromDate || "",
+      toDate: state.logToDate || ""
+    }, { timeoutMs: 25000 });
+    state.busy.delete("exp_log");
+    if (btn) btn.disabled = false;
+    if (!res.ok) { showToast(res.message, "err"); return; }
+
+    const d = res.data;
+    const rows = [["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    (d.logs || []).forEach(function (l) {
+      rows.push([l.date, l.time, l.uid, l.name, l.type, Number(l.hours) || 0, Number(l.lateMin) || 0, l.status, l.note || ""]);
+    });
+    const fname = "NhatKy_" + slugFilePart(d.storeName) + "_" + getTodayYmdGmt7() + ".xlsx";
+    downloadXlsx(fname, [{ name: "Nhat Ky", rows: rows, widths: [12, 10, 12, 22, 8, 9, 12, 18, 22] }]);
+    showToast("\u0110\u00e3 t\u1ea3i file " + fname, "ok");
+  }
+
+  // ==================== ARCHIVES MODAL ====================
+  async function openArchivesModal() {
+    const sel = $("archive-select");
+    const sum = $("archive-summary");
+    const list = $("archive-list");
+    if (sel) sel.innerHTML = '<option value="">-- \u0110ang t\u1ea3i --</option>';
+    if (sum) sum.hidden = true;
+    if (list) list.innerHTML = '<div class="empty-card">\u0110ang t\u1ea3i danh s\u00e1ch k\u1ef3 \u0111\u00e3 ch\u1ed1t...</div>';
+    openModal("modal-archives");
+
+    const res = await callApi("appGetArchives", {});
+    if (!res.ok) {
+      if (list) list.innerHTML = '<div class="empty-card">' + escHtml(res.message) + "</div>";
+      return;
+    }
+    const items = (res.data && Array.isArray(res.data.list)) ? res.data.list : [];
+    if (items.length === 0) {
+      if (sel) sel.innerHTML = '<option value="">Ch\u01b0a c\u00f3 k\u1ef3 l\u01b0u tr\u1eef</option>';
+      if (list) list.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 k\u1ef3 l\u01b0\u01a1ng n\u00e0o \u0111\u01b0\u1ee3c ch\u1ed1t.</div>';
+      return;
+    }
+    let opts = "";
+    for (let i = 0; i < items.length; i++) {
+      opts += '<option value="' + escHtml(items[i].name) + '">' + escHtml(items[i].name + " \u2022 " + items[i].label) + "</option>";
+    }
+    if (sel) sel.innerHTML = opts;
+    await loadArchiveSheet(items[0].name);
+  }
+
+  async function loadArchiveSheet(sheetName) {
+    const sum = $("archive-summary");
+    const list = $("archive-list");
+    if (!sheetName) return;
+    if (list) list.innerHTML = '<div class="empty-card">\u0110ang t\u1ea3i d\u1eef li\u1ec7u...</div>';
+    const res = await callApi("appGetArchives", { sheetName: sheetName });
+    if (!res.ok) {
+      if (list) list.innerHTML = '<div class="empty-card">' + escHtml(res.message) + "</div>";
+      return;
+    }
+    const d = res.data;
+    if (sum) {
+      sum.hidden = false;
+      sum.innerHTML = "<span>" + escHtml(d.period || sheetName) + "</span><strong>" + escHtml(d.totalFund || "0") + "</strong>";
+    }
+    const rows = Array.isArray(d.items) ? d.items : [];
+    if (rows.length === 0) {
+      if (list) list.innerHTML = '<div class="empty-card">K\u1ef3 n\u00e0y kh\u00f4ng c\u00f3 d\u1eef li\u1ec7u nh\u00e2n vi\u00ean.</div>';
+      return;
+    }
+    let html = "";
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      html += '<div class="item-card">' +
+        '<div class="item-body">' +
+          '<div class="item-title">' + escHtml(r.nameRole || r.uid) + "</div>" +
+          '<div class="item-sub tabular">' + escHtml(r.hours + "h \u2022 " + (r.note || r.uid)) + "</div>" +
+        "</div>" +
+        '<div class="item-end"><div class="item-amount">' + escHtml(r.netPay) + "</div></div>" +
+      "</div>";
+    }
+    if (list) list.innerHTML = html;
   }
 
   // ==================== OFFLINE QR SVG GENERATOR (ISO/IEC 18004, Level M, V1-V20) ====================
@@ -3016,6 +3688,8 @@
         const action = el.getAttribute("data-action");
         if (action === "name-card") {
           openStaffModal(el.getAttribute("data-uid"), true);
+        } else if (action === "delete-staff") {
+          deleteStaff(el.getAttribute("data-uid"));
         } else if (action === "manual-for") {
           openManualModal(el.getAttribute("data-uid"));
         } else if (action === "approve-photo") {
@@ -3026,6 +3700,15 @@
       });
     }
 
+    const todayInShift = $("today-in-shift");
+    if (todayInShift) {
+      todayInShift.addEventListener("click", function (ev) {
+        const el = ev.target.closest("[data-action='manual-for']");
+        if (!el) return;
+        openManualModal(el.getAttribute("data-uid"));
+      });
+    }
+
     // Tab 2 filters & actions
     const logFilters = $("log-filters");
     if (logFilters) {
@@ -3033,13 +3716,41 @@
         const chip = ev.target.closest("[data-filter]");
         if (!chip) return;
         state.logFilter = chip.getAttribute("data-filter") || "all";
+        const todayYmd = getTodayYmdGmt7();
+        if (state.logFilter === "7d") {
+          state.logFromDate = addDaysYmd(todayYmd, -6);
+          state.logToDate = todayYmd;
+        } else if (state.logFilter === "today") {
+          state.logFromDate = todayYmd;
+          state.logToDate = todayYmd;
+        } else if (state.logFilter === "all") {
+          state.logFromDate = "";
+          state.logToDate = "";
+        }
+        if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
+        if ($("log-to-date")) $("log-to-date").value = state.logToDate;
         const allChips = logFilters.querySelectorAll(".chip");
         for (let i = 0; i < allChips.length; i++) {
           const isAct = allChips[i] === chip;
           allChips[i].classList.toggle("is-active", isAct);
           allChips[i].classList.toggle("active", isAct);
         }
-        renderLogs();
+        loadLogs(true, false);
+      });
+    }
+
+    const logFromEl = $("log-from-date");
+    const logToEl = $("log-to-date");
+    if (logFromEl) {
+      logFromEl.addEventListener("change", function () {
+        state.logFromDate = String(logFromEl.value || "").trim();
+        loadLogs(true, false);
+      });
+    }
+    if (logToEl) {
+      logToEl.addEventListener("change", function () {
+        state.logToDate = String(logToEl.value || "").trim();
+        loadLogs(true, false);
       });
     }
 
@@ -3047,9 +3758,11 @@
     if (logStaffFilter) {
       logStaffFilter.addEventListener("change", function () {
         state.logStaffUid = String(logStaffFilter.value || "").trim().toUpperCase();
-        renderLogs();
+        loadLogs(true, false);
       });
     }
+
+    if ($("btn-export-logs")) $("btn-export-logs").addEventListener("click", exportLogsExcel);
 
     const btnOpenManual = $("btn-open-manual");
     if (btnOpenManual) {
@@ -3093,7 +3806,43 @@
 
     const btnAddStaff = $("btn-open-add-staff");
     if (btnAddStaff) {
-      btnAddStaff.addEventListener("click", function () {
+      btnAddStaff.addEventListener("click", openEnrollGuideModal);
+    }
+
+    if ($("btn-export-payroll")) $("btn-export-payroll").addEventListener("click", exportPayrollExcel);
+    if ($("btn-open-archives")) $("btn-open-archives").addEventListener("click", openArchivesModal);
+    if ($("archive-select")) {
+      $("archive-select").addEventListener("change", function () {
+        loadArchiveSheet($("archive-select").value);
+      });
+    }
+    if ($("staff-search")) {
+      $("staff-search").addEventListener("input", function () {
+        state.staffSearch = $("staff-search").value;
+        renderPayroll();
+      });
+    }
+    if ($("staff-pending-wrap")) {
+      $("staff-pending-wrap").addEventListener("click", function (ev) {
+        const el = ev.target.closest("[data-action]");
+        if (!el) return;
+        const action = el.getAttribute("data-action");
+        if (action === "name-card") openStaffModal(el.getAttribute("data-uid"), true);
+        else if (action === "delete-staff") deleteStaff(el.getAttribute("data-uid"));
+      });
+    }
+    if ($("enroll-pending-list")) {
+      $("enroll-pending-list").addEventListener("click", function (ev) {
+        const el = ev.target.closest("[data-action='name-card']");
+        if (!el) return;
+        closeModal("modal-enroll-guide");
+        openStaffModal(el.getAttribute("data-uid"), true);
+      });
+    }
+    if ($("btn-enroll-check")) $("btn-enroll-check").addEventListener("click", checkNewEnrolledCard);
+    if ($("btn-enroll-manual")) {
+      $("btn-enroll-manual").addEventListener("click", function () {
+        closeModal("modal-enroll-guide");
         openStaffModal("", false);
       });
     }
@@ -3120,12 +3869,33 @@
     const btnOpenExpense = $("btn-open-expense");
     if (btnOpenExpense) btnOpenExpense.addEventListener("click", openExpenseModal);
 
+    const expFilters = $("exp-filters");
+    if (expFilters) {
+      expFilters.addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-exp-filter]");
+        if (!chip) return;
+        state.expenseFilter = chip.getAttribute("data-exp-filter") || "all";
+        const allChips = expFilters.querySelectorAll(".chip");
+        for (let i = 0; i < allChips.length; i++) {
+          const isAct = allChips[i] === chip;
+          allChips[i].classList.toggle("is-active", isAct);
+          allChips[i].classList.toggle("active", isAct);
+        }
+        renderExpenses();
+      });
+    }
+
     const expList = $("expense-list");
     if (expList) {
       expList.addEventListener("click", function (ev) {
-        const btn = ev.target.closest("[data-action='approve-expense']");
+        const btn = ev.target.closest("[data-action]");
         if (!btn) return;
-        approveExpenseOptimistic(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
+        const action = btn.getAttribute("data-action");
+        if (action === "approve-expense") {
+          approveExpenseOptimistic(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
+        } else if (action === "delete-expense") {
+          deleteExpense(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
+        }
       });
     }
 
@@ -3156,12 +3926,50 @@
       if (state.lightboxEventId) approvePhotoOptimistic(state.lightboxEventId);
     });
     $("btn-lb-delete").addEventListener("click", deleteLogFromLightbox);
+    if ($("btn-lb-edit-toggle")) {
+      $("btn-lb-edit-toggle").addEventListener("click", function () {
+        const box = $("lb-edit-box");
+        if (box) box.hidden = !box.hidden;
+      });
+    }
+    if ($("btn-lb-edit-cancel")) {
+      $("btn-lb-edit-cancel").addEventListener("click", function () {
+        const box = $("lb-edit-box");
+        if (box) box.hidden = true;
+      });
+    }
+    if ($("btn-lb-edit-save")) $("btn-lb-edit-save").addEventListener("click", saveEditedLogTime);
 
     $("btn-ps-copy-zalo").addEventListener("click", copyPayslipZalo);
     $("btn-ps-toggle-paid").addEventListener("click", togglePaidOptimistic);
     $("btn-ps-add-adj").addEventListener("click", function () {
       openAdjModal(state.payslipUid);
     });
+    if ($("btn-ps-view-logs")) {
+      $("btn-ps-view-logs").addEventListener("click", function () {
+        const uid = state.payslipUid;
+        if (!uid) return;
+        state.logStaffUid = uid;
+        state.logFilter = "all";
+        if (state.dashboard && state.dashboard.periodStart) {
+          state.logFromDate = state.dashboard.periodStart;
+          state.logToDate = state.dashboard.periodEnd || "";
+        }
+        if ($("log-staff-filter")) $("log-staff-filter").value = uid;
+        if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
+        if ($("log-to-date")) $("log-to-date").value = state.logToDate;
+        closeModal("modal-payslip");
+        switchTab("logs");
+        loadLogs(true, false);
+      });
+    }
+    if ($("ps-adj-list")) {
+      $("ps-adj-list").addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-action='delete-adj']");
+        if (!btn) return;
+        deleteAdjustment(btn.getAttribute("data-adj-id"));
+      });
+    }
 
     $("btn-save-adj").addEventListener("click", submitAdjustment);
 
@@ -3181,6 +3989,17 @@
 
     $("btn-save-staff").addEventListener("click", submitSaveStaff);
     $("btn-open-replace-card").addEventListener("click", openReplaceCardModal);
+    if ($("btn-delete-staff")) {
+      $("btn-delete-staff").addEventListener("click", function () {
+        deleteStaff(state.editingStaffUid || $("stf-uid").value);
+      });
+    }
+    if ($("rep-pending-select")) {
+      $("rep-pending-select").addEventListener("change", function () {
+        const v = $("rep-pending-select").value;
+        if (v) $("rep-new-uid").value = v;
+      });
+    }
     $("btn-confirm-replace").addEventListener("click", submitReplaceCard);
 
     $("btn-save-expense").addEventListener("click", submitExpense);
