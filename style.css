@@ -2113,34 +2113,17 @@ html[data-theme="dark"] .vietqr-frame {
 }
 
 .vietqr-top-mark {
-  display: inline-flex;
-  align-items: baseline;
+  display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 1px;
   line-height: 1;
   user-select: none;
 }
 
-.vietqr-v-svg {
-  width: 24px;
-  height: 20px;
+.vietqr-official-svg {
+  width: 112px;
+  height: auto;
   display: block;
-  align-self: center;
-  margin-right: -1px;
-}
-
-.vqr-iet {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: #D71920;
-}
-
-.vqr-qr {
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: #1A3C8B;
 }
 
 .vietqr-qr-box {
@@ -4351,4 +4334,49 @@ html[data-theme="dark"] .bank-tile-autofill {
   height: 100%;
   display: block;
   shape-rendering: crispEdges;
+}
+
+.staff-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.staff-emp-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.staff-emp-btn:active {
+  transform: scale(0.94);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.staff-emp-btn.is-loading svg {
+  opacity: 0;
+}
+
+.staff-emp-btn.is-loading {
+  position: relative;
+}
+
+.staff-emp-btn.is-loading::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin 0.65s linear infinite;
 }
