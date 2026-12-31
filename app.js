@@ -663,7 +663,7 @@
     if (stEl && statusText) stEl.textContent = statusText;
   }
 
-  function showAuthScreen(errMsg) {
+  function showAuthScreen(errMsg, openManual) {
     const splashView = $("view-splash");
     const authView = $("view-auth");
     const appShell = $("app-shell");
@@ -672,6 +672,52 @@
     if (appShell) appShell.hidden = true;
     const errEl = $("auth-error");
     if (errEl) errEl.textContent = errMsg || "";
+    const detailsEl = $("auth-manual-details");
+    if (detailsEl) {
+      detailsEl.open = Boolean(openManual);
+    }
+  }
+
+  function cleanUid(raw) {
+    return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+
+  function parseQuickLoginString(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return { error: "Vui l\u00f2ng d\u00e1n link \u0111\u0103ng nh\u1eadp nhanh (#cfg=...)." };
+    let payload = s;
+    const m = /(?:^|[#&?])cfg=([^&\s]+)/.exec(s);
+    if (m) {
+      payload = m[1];
+    } else if (/^https?:\/\//i.test(s)) {
+      return { error: "Link ch\u01b0a c\u00f3 ph\u1ea7n #cfg=... H\u00e3y ch\u00e9p \u0111\u1ea7y \u0111\u1ee7 t\u1eeb m\u1ee5c \u0110\u0103ng nh\u1eadp m\u00e1y kh\u00e1c." };
+    }
+    try {
+      const decoded = decodeBase64Flexible(payload);
+      const sep = decoded.indexOf("|");
+      if (sep <= 0) return { error: "Link \u0111\u0103ng nh\u1eadp kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng." };
+      const url = decoded.slice(0, sep).trim();
+      const key = decoded.slice(sep + 1).trim();
+      if (!isValidHttpUrl(url)) {
+        return { error: "\u0110\u01b0\u1eddng d\u1eabn trong link kh\u00f4ng h\u1ee3p l\u1ec7." };
+      }
+      if (!key) {
+        return { error: "M\u00e3 kh\u00f3a trong link \u0111ang tr\u1ed1ng." };
+      }
+      return { url: url, key: key };
+    } catch (err) {
+      return { error: "Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c link \u0111\u0103ng nh\u1eadp nhanh. H\u00e3y ch\u00e9p l\u1ea1i ho\u1eb7c qu\u00e9t QR." };
+    }
+  }
+
+  async function submitQuickLogin(rawInput) {
+    const raw = String(rawInput !== undefined ? rawInput : ($("auth-quick-link") ? $("auth-quick-link").value : "")).trim();
+    const parsed = parseQuickLoginString(raw);
+    if (parsed.error) {
+      showAuthScreen(parsed.error, false);
+      return false;
+    }
+    return await validateAndConnect(parsed.url, parsed.key, true);
   }
 
   function showAppShell() {
@@ -686,22 +732,44 @@
   }
 
   function setAuthSubmitting(loading) {
+    const btnQuick = $("btn-auth-quick");
+    if (btnQuick) {
+      btnQuick.disabled = loading;
+      const sp = btnQuick.querySelector("span");
+      if (sp) sp.textContent = loading ? "\u0110ang k\u1ebft n\u1ed1i..." : "V\u00e0o qu\u00e1n ngay";
+    }
     const btn = $("btn-auth-submit");
-    if (!btn) return;
-    btn.disabled = loading;
-    const span = btn.querySelector("span");
-    if (span) span.textContent = loading ? "\u0110ang \u0111\u0103ng nh\u1eadp..." : "\u0110\u0103ng nh\u1eadp";
+    if (btn) {
+      btn.disabled = loading;
+      const span = btn.querySelector("span");
+      if (span) span.textContent = loading ? "\u0110ang k\u1ebft n\u1ed1i..." : "K\u1ebft n\u1ed1i th\u1ee7 c\u00f4ng";
+    }
   }
 
   async function validateAndConnect(url, key, isQrFlow) {
-    const cleanUrl = String(url || "").trim();
-    const cleanKey = String(key || "").trim();
+    let cleanUrl = String(url || "").trim();
+    let cleanKey = String(key || "").trim();
+
+    // If user accidentally pasted a #cfg=... quick login link into the URL box, decode it automatically!
+    if (!isQrFlow && /cfg=/.test(cleanUrl)) {
+      const parsed = parseQuickLoginString(cleanUrl);
+      if (parsed.url && parsed.key) {
+        cleanUrl = parsed.url;
+        cleanKey = parsed.key;
+        isQrFlow = true;
+      }
+    }
+
+    if (cleanUrl.indexOf("docs.google.com/spreadsheets") !== -1) {
+      showAuthScreen("\u0110\u00e2y l\u00e0 link Google Sheets, kh\u00f4ng ph\u1ea3i Web App URL (/exec).", !isQrFlow);
+      return false;
+    }
     if (!isValidHttpUrl(cleanUrl)) {
-      showAuthScreen("Vui l\u00f2ng nh\u1eadp \u0111\u01b0\u1eddng d\u1eabn Web App URL h\u1ee3p l\u1ec7 (https://.../exec).");
+      showAuthScreen("Vui l\u00f2ng nh\u1eadp \u0111\u01b0\u1eddng d\u1eabn Web App URL h\u1ee3p l\u1ec7 (https://.../exec).", !isQrFlow);
       return false;
     }
     if (!cleanKey) {
-      showAuthScreen("Vui l\u00f2ng nh\u1eadp m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd.");
+      showAuthScreen("Vui l\u00f2ng nh\u1eadp m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd.", !isQrFlow);
       return false;
     }
 
@@ -716,14 +784,16 @@
 
     if (!res.ok) {
       const authUrlEl = $("auth-url");
-      if (authUrlEl && !authUrlEl.value) authUrlEl.value = cleanUrl;
-      showAuthScreen((isQrFlow ? "M\u00e3 QR kh\u00f4ng k\u1ebft n\u1ed1i \u0111\u01b0\u1ee3c: " : "") + res.message);
+      if (authUrlEl && !authUrlEl.value && !isQrFlow) authUrlEl.value = cleanUrl;
+      showAuthScreen((isQrFlow ? "M\u00e3 QR/Link kh\u00f4ng k\u1ebft n\u1ed1i \u0111\u01b0\u1ee3c: " : "") + res.message, !isQrFlow);
       return false;
     }
 
     // Only persist after appGetDashboard verifies credentials
     saveAuth(cleanUrl, cleanKey);
     try { localStorage.removeItem(LS.PENDING_KEY); } catch (e) {}
+    const qlEl = $("auth-quick-link");
+    if (qlEl) qlEl.value = "";
 
     applyDashboardData(res.data);
     showAppShell();
@@ -2101,8 +2171,8 @@
   }
 
   function openStaffModal(uid, isNewCardFromAlert) {
-    const cleanUid = String(uid || "").trim().toUpperCase();
-    const existing = cleanUid ? findPayrollItem(cleanUid) : null;
+    const normalizedUid = cleanUid(uid);
+    const existing = normalizedUid ? findPayrollItem(normalizedUid) : null;
     const isEditExisting = Boolean(existing && !isNewCardFromAlert);
     const defaultWage = (state.dashboard && state.dashboard.settings && Number(state.dashboard.settings.defaultWage) >= 0)
       ? Number(state.dashboard.settings.defaultWage)
@@ -2133,7 +2203,7 @@
 
     if (avInput) avInput.value = "";
     if (uidEl) {
-      uidEl.value = cleanUid;
+      uidEl.value = normalizedUid;
       uidEl.readOnly = isEditExisting || isNewCardFromAlert;
     }
 
@@ -2164,11 +2234,11 @@
       bankBinEl.value = "";
       bankAccEl.value = "";
       // Show ESP32-captured face portrait from unnamedCards/avatarCache!
-      let newAv = getAvatarUri(cleanUid, "");
+      let newAv = getAvatarUri(normalizedUid, "");
       if (!newAv && state.dashboard && Array.isArray(state.dashboard.unnamedCards)) {
         for (let i = 0; i < state.dashboard.unnamedCards.length; i++) {
-          if (state.dashboard.unnamedCards[i].uid === cleanUid) {
-            newAv = getAvatarUri(cleanUid, state.dashboard.unnamedCards[i].avatar);
+          if (state.dashboard.unnamedCards[i].uid === normalizedUid) {
+            newAv = getAvatarUri(normalizedUid, state.dashboard.unnamedCards[i].avatar);
             break;
           }
         }
@@ -2199,7 +2269,7 @@
   }
 
   async function deleteStaff(uidRaw) {
-    const uid = String(uidRaw || state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : "")).trim().toUpperCase();
+    const uid = cleanUid(uidRaw || state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : ""));
     if (!uid || state.busy.has("del_staff_" + uid)) return;
     if (!window.confirm("X\u00f3a nh\u00e2n vi\u00ean " + getStaffName(uid) + " (" + uid + ")?\n\nTh\u1ebb n\u00e0y s\u1ebd b\u1ecb kh\u00f3a ch\u1ea5m c\u00f4ng ngay l\u1eadp t\u1ee9c.")) {
       return;
@@ -2287,7 +2357,7 @@
 
   async function submitSaveStaff() {
     if (state.busy.has("staff")) return;
-    const uid = String($("stf-uid").value || "").trim().toUpperCase();
+    const uid = cleanUid($("stf-uid").value);
     const name = String($("stf-name").value || "").trim();
     const role = String($("stf-role").value || "").trim();
     const wage = Number($("stf-wage").value);
@@ -2373,8 +2443,8 @@
 
   async function submitReplaceCard() {
     if (state.busy.has("replace")) return;
-    const oldUid = String($("rep-old-uid").value || "").trim().toUpperCase();
-    const newUid = String($("rep-new-uid").value || "").trim().toUpperCase();
+    const oldUid = cleanUid($("rep-old-uid").value);
+    const newUid = cleanUid($("rep-new-uid").value);
     if (!oldUid || !newUid || oldUid === newUid) {
       showToast("Vui l\u00f2ng nh\u1eadp m\u00e3 th\u1ebb m\u1edbi kh\u00e1c v\u1edbi m\u00e3 c\u0169.", "err");
       return;
@@ -2768,9 +2838,41 @@
 
     const d = res.data;
     const payRows = [["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"]];
-    (d.payroll || []).forEach(function (it) {
-      payRows.push([it.uid, it.name, it.role, Number(it.wage) || 0, Number(it.hours) || 0, Number(it.lateCount) || 0, Number(it.missingCount) || 0, Number(it.adjTotal) || 0, Number(it.netPay) || 0, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+    let sumHours = 0;
+    let sumLate = 0;
+    let sumMiss = 0;
+    let sumAdj = 0;
+    let sumNet = 0;
+    const payList = d.payroll || [];
+    payList.forEach(function (it) {
+      const h = Number(it.hours) || 0;
+      const lt = Number(it.lateCount) || 0;
+      const ms = Number(it.missingCount) || 0;
+      const aj = Number(it.adjTotal) || 0;
+      const np = Number(it.netPay) || 0;
+      sumHours += h;
+      sumLate += lt;
+      sumMiss += ms;
+      sumAdj += aj;
+      sumNet += np;
+      payRows.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
     });
+    if (payList.length > 0) {
+      payRows.push([
+        "T\u1ed4NG C\u1ed8NG",
+        payList.length + " nh\u00e2n vi\u00ean",
+        "",
+        "",
+        Math.round(sumHours * 100) / 100,
+        sumLate,
+        sumMiss,
+        Math.round(sumAdj),
+        Math.round(sumNet),
+        "",
+        "",
+        ""
+      ]);
+    }
 
     const logRows = [["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
     (d.logs || []).forEach(function (l) {
@@ -3520,7 +3622,41 @@
 
   // ==================== EVENT BINDING ====================
   function bindEvents() {
-    // Auth submit
+    // QR-First quick login & paste
+    const quickBtn = $("btn-auth-quick");
+    const quickInput = $("auth-quick-link");
+    const pasteBtn = $("btn-paste-quick-link");
+    if (quickBtn) {
+      quickBtn.addEventListener("click", function () {
+        submitQuickLogin();
+      });
+    }
+    if (quickInput) {
+      quickInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          submitQuickLogin();
+        }
+      });
+    }
+    if (pasteBtn) {
+      pasteBtn.addEventListener("click", async function () {
+        if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+          try {
+            const clipText = String(await navigator.clipboard.readText() || "").trim();
+            if (clipText) {
+              if (quickInput) quickInput.value = clipText;
+              await submitQuickLogin(clipText);
+              return;
+            }
+          } catch (e) {}
+        }
+        if (quickInput) quickInput.focus();
+        showToast("H\u00e3y ch\u1ea1m gi\u1eef v\u00e0o \u00f4 tr\u00ean r\u1ed3i ch\u1ecdn D\u00e1n.", "warn");
+      });
+    }
+
+    // Auth manual fallback submit
     const authSubmit = $("btn-auth-submit");
     if (authSubmit) {
       authSubmit.addEventListener("click", function () {
@@ -3537,6 +3673,18 @@
         }
       });
     }
+
+    // Live hashchange support for opening a new #cfg=... QR link in the same tab
+    window.addEventListener("hashchange", async function () {
+      const qrCfg = extractAndStripCfgHash();
+      if (!qrCfg) return;
+      if (qrCfg.error) {
+        showAuthScreen(qrCfg.error, false);
+        return;
+      }
+      showSplash("\u0110ang k\u1ebft n\u1ed1i t\u1eeb m\u00e3 QR...");
+      await validateAndConnect(qrCfg.url, qrCfg.key, true);
+    });
     const authKey = $("auth-key");
     if (authKey) {
       authKey.addEventListener("keydown", function (ev) {

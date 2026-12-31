@@ -346,6 +346,81 @@ img {
   display: none;
 }
 
+.input-action-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-quick-link {
+  padding-right: 64px;
+}
+
+.input-paste-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background-color 0.14s ease, transform 0.1s ease;
+}
+
+.input-paste-btn:active {
+  transform: translateY(-50%) scale(0.96);
+  background: #DBEAFE;
+}
+
+.auth-manual-details {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.auth-manual-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.auth-manual-summary::-webkit-details-marker {
+  display: none;
+}
+
+.auth-manual-summary:hover,
+.auth-manual-summary:active {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.auth-manual-chev {
+  transition: transform 0.18s ease;
+}
+
+.auth-manual-details[open] .auth-manual-chev {
+  transform: rotate(180deg);
+}
+
+.auth-manual-body {
+  padding-top: 12px;
+}
+
 .auth-qr-tip {
   margin: 16px 0 0;
   display: flex;
