@@ -9,7 +9,6 @@
   const TZ = "Asia/Ho_Chi_Minh";
   const API_TIMEOUT_MS = 15000;
   const LOG_PAGE_SIZE = 30;
-  const EXP_PAGE_LIMIT = 50;
   const MAX_AVATAR_B64_LEN = 45000;
 
   const LS = {
@@ -18,8 +17,7 @@
     PENDING_KEY: "mcc5b_pending_admin_key",
     CACHE_DASH: "mcc5b_cache_dashboard",
     CACHE_LOGS: "mcc5b_cache_logs",
-    CACHE_PAYROLL: "mcc5b_cache_payroll",
-    CACHE_EXPENSES: "mcc5b_cache_expenses"
+    CACHE_PAYROLL: "mcc5b_cache_payroll"
   };
 
   const ALL_LS_KEYS = [
@@ -28,8 +26,7 @@
     LS.PENDING_KEY,
     LS.CACHE_DASH,
     LS.CACHE_LOGS,
-    LS.CACHE_PAYROLL,
-    LS.CACHE_EXPENSES
+    LS.CACHE_PAYROLL
   ];
 
   // Popular Vietnamese banks for VietQR (NAPAS BIN codes)
@@ -86,17 +83,15 @@
     logFromDate: "",
     logToDate: "",
     staffSearch: "",
-    expenseFilter: "all",
     dashboard: null,
     logs: [],
     logsOffset: 0,
     logsHasMore: false,
     logsTotal: 0,
     logsLoadedOnce: false,
+    logsReqSeq: 0,
     payroll: null,
     payrollLoadedOnce: false,
-    expenses: null,
-    expensesLoadedOnce: false,
     imgCache: {},
     avatarCache: {},
     modalStack: [],
@@ -109,8 +104,7 @@
     busy: new Set(),
     reqIds: {
       manual: "",
-      adj: "",
-      expense: ""
+      adj: ""
     }
   };
 
@@ -300,7 +294,7 @@
     const box = $("toast-box");
     if (!box) return;
     const el = document.createElement("div");
-    el.className = "toast" + (kind === "ok" ? " is-ok" : (kind === "err" ? " is-error" : ""));
+    el.className = "toast" + (kind === "ok" ? " is-ok" : (kind === "err" ? " is-error" : (kind === "warn" ? " is-warn" : "")));
     el.textContent = String(msg || "");
     box.appendChild(el);
     while (box.children.length > 3) {
@@ -378,7 +372,8 @@
           approved: Boolean(x.approved),
           hasImg: Boolean(x.hasImg),
           img: "",
-          avatar: ""
+          avatar: "",
+          note: x.note || ""
         };
       })
     };
@@ -657,9 +652,22 @@
   }
 
   // ==================== VIEW / AUTH SWITCHING ====================
-  function showAuthScreen(errMsg) {
+  function showSplash(statusText) {
+    const splashView = $("view-splash");
     const authView = $("view-auth");
     const appShell = $("app-shell");
+    if (splashView) splashView.hidden = false;
+    if (authView) authView.hidden = true;
+    if (appShell) appShell.hidden = true;
+    const stEl = $("splash-status");
+    if (stEl && statusText) stEl.textContent = statusText;
+  }
+
+  function showAuthScreen(errMsg) {
+    const splashView = $("view-splash");
+    const authView = $("view-auth");
+    const appShell = $("app-shell");
+    if (splashView) splashView.hidden = true;
     if (authView) authView.hidden = false;
     if (appShell) appShell.hidden = true;
     const errEl = $("auth-error");
@@ -667,8 +675,10 @@
   }
 
   function showAppShell() {
+    const splashView = $("view-splash");
     const authView = $("view-auth");
     const appShell = $("app-shell");
+    if (splashView) splashView.hidden = true;
     if (authView) authView.hidden = true;
     if (appShell) appShell.hidden = false;
     const errEl = $("auth-error");
@@ -680,7 +690,7 @@
     if (!btn) return;
     btn.disabled = loading;
     const span = btn.querySelector("span");
-    if (span) span.textContent = loading ? "\u0110ang ki\u1ec3m tra..." : "K\u1ebft n\u1ed1i v\u00e0o qu\u00e1n";
+    if (span) span.textContent = loading ? "\u0110ang \u0111\u0103ng nh\u1eadp..." : "\u0110\u0103ng nh\u1eadp";
   }
 
   async function validateAndConnect(url, key, isQrFlow) {
@@ -722,8 +732,7 @@
     // Background load remaining tabs
     Promise.all([
       loadLogs(true, true),
-      loadPayroll(true),
-      loadExpenses(true)
+      loadPayroll(true)
     ]);
     return true;
   }
@@ -782,30 +791,36 @@
   // ==================== STAFF LOOKUP HELPERS ====================
   function getMergedStaffList() {
     const map = {};
+    const activeMap = {};
     const order = [];
-    const push = function (uid, name) {
+    const push = function (uid, name, active) {
       const u = String(uid || "").trim().toUpperCase();
       if (!u) return;
       const n = String(name || "").trim() || ("NV " + u);
       if (!map[u]) {
         map[u] = n;
+        activeMap[u] = active !== false;
         order.push(u);
-      } else if (n && n.toUpperCase() !== ("NV " + u)) {
-        map[u] = n;
+      } else {
+        if (n && n.toUpperCase() !== ("NV " + u)) map[u] = n;
+        if (active !== undefined) activeMap[u] = active !== false;
       }
     };
     if (state.dashboard && Array.isArray(state.dashboard.staffList)) {
       for (let i = 0; i < state.dashboard.staffList.length; i++) {
-        push(state.dashboard.staffList[i].uid, state.dashboard.staffList[i].name);
+        const s = state.dashboard.staffList[i];
+        push(s.uid, s.name, s.active);
       }
     }
     if (state.payroll && Array.isArray(state.payroll.items)) {
       for (let i = 0; i < state.payroll.items.length; i++) {
-        push(state.payroll.items[i].uid, state.payroll.items[i].name);
+        const it = state.payroll.items[i];
+        const isActive = String(it.status || "").indexOf("T\u1ea1m ngh\u1ec9") === -1;
+        push(it.uid, it.name, isActive);
       }
     }
     return order.map(function (u) {
-      return { uid: u, name: map[u] };
+      return { uid: u, name: map[u], active: activeMap[u] !== false };
     });
   }
 
@@ -829,7 +844,8 @@
       let html = '<option value="">T\u1ea5t c\u1ea3 nh\u00e2n vi\u00ean</option>';
       for (let i = 0; i < list.length; i++) {
         const s = list[i];
-        html += '<option value="' + escHtml(s.uid) + '">' + escHtml(s.name + " (" + s.uid + ")") + "</option>";
+        const tag = s.active === false ? " (T\u1ea1m ngh\u1ec9)" : "";
+        html += '<option value="' + escHtml(s.uid) + '">' + escHtml(s.name + " (" + s.uid + ")" + tag) + "</option>";
       }
       filterSel.innerHTML = html;
       filterSel.value = prev;
@@ -839,16 +855,18 @@
       }
     }
 
-    // Manual checkin select
+    // Manual checkin select (prioritize active staff only)
     const manSel = $("man-uid");
     if (manSel) {
       const prevMan = manSel.value || "";
-      if (list.length === 0) {
+      const activeList = list.filter(function (s) { return s.active !== false; });
+      const targetList = activeList.length > 0 ? activeList : list;
+      if (targetList.length === 0) {
         manSel.innerHTML = '<option value="">Ch\u01b0a c\u00f3 nh\u00e2n vi\u00ean</option>';
       } else {
         let htmlMan = "";
-        for (let i = 0; i < list.length; i++) {
-          const s = list[i];
+        for (let i = 0; i < targetList.length; i++) {
+          const s = targetList[i];
           htmlMan += '<option value="' + escHtml(s.uid) + '">' + escHtml(s.name + " (" + s.uid + ")") + "</option>";
         }
         manSel.innerHTML = htmlMan;
@@ -917,9 +935,46 @@
     saveJsonCache(LS.CACHE_DASH, stripDashboardForCache(d));
     populateStaffSelects();
     renderHeader();
+    renderStoreAvatar();
     renderToday();
     renderNavBadges();
     renderStaffPendingCards();
+    populateSettingsTab();
+  }
+
+  function storeInitialsOf(name) {
+    const cleaned = cleanServerText(name || "").replace(/\b(quan|tiem|cafe|ca phe|coffee|tea|tra sua|cua hang)\b/gi, "").trim();
+    const src = cleaned || cleanServerText(name || "") || "5B";
+    const parts = src.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return src.slice(0, 2).toUpperCase();
+  }
+
+  function renderStoreAvatar() {
+    const d = state.dashboard;
+    const storeName = (d && d.storeName) ? d.storeName : "5B Ch\u1ea5m C\u00f4ng";
+    const mono = storeInitialsOf(d && d.storeName ? d.storeName : "5B");
+
+    const navAv = $("nav-store-avatar");
+    const setAv = $("set-store-avatar");
+    const profName = $("set-profile-name");
+    const profSub = $("set-profile-sub");
+    const splashTitle = $("splash-title");
+
+    if (navAv) navAv.textContent = mono;
+    if (setAv) setAv.textContent = mono;
+    if (profName) profName.textContent = storeName;
+    if (splashTitle && d && d.storeName) splashTitle.textContent = d.storeName;
+    if (profSub) {
+      if (!d) {
+        profSub.textContent = "Ch\u01b0a k\u1ebft n\u1ed1i m\u00e1y";
+      } else {
+        const dev = d.deviceId && d.deviceId !== "Ch\u01b0a k\u1ebft n\u1ed1i" ? d.deviceId + " \u2022 " : "";
+        profSub.textContent = dev + formatRelativeSync(d.lastSyncIso);
+      }
+    }
   }
 
   function renderNavBadges() {
@@ -933,20 +988,6 @@
         : 0;
       todayBadge.hidden = cnt <= 0;
       todayBadge.textContent = cnt > 99 ? "99+" : String(cnt);
-    }
-
-    const expBadge = $("badge-expenses");
-    if (expBadge) {
-      let expCnt = 0;
-      if (state.expenses && Array.isArray(state.expenses.items)) {
-        for (let i = 0; i < state.expenses.items.length; i++) {
-          if (String(state.expenses.items[i].status || "") !== "\u0110\u00e3 chi") expCnt++;
-        }
-      } else if (d && d.storageStats && typeof d.storageStats.pendingExpenseCount === "number") {
-        expCnt = d.storageStats.pendingExpenseCount;
-      }
-      expBadge.hidden = expCnt <= 0;
-      expBadge.textContent = expCnt > 99 ? "99+" : String(expCnt);
     }
   }
 
@@ -1193,7 +1234,20 @@
     return d.toISOString().slice(0, 10);
   }
 
+  function syncLogFilterChips() {
+    const logFilters = $("log-filters");
+    if (!logFilters) return;
+    const allChips = logFilters.querySelectorAll(".chip");
+    for (let i = 0; i < allChips.length; i++) {
+      const f = allChips[i].getAttribute("data-filter") || "all";
+      const isAct = f === state.logFilter;
+      allChips[i].classList.toggle("is-active", isAct);
+      allChips[i].classList.toggle("active", isAct);
+    }
+  }
+
   async function loadLogs(reset, silent) {
+    const reqSeq = ++state.logsReqSeq;
     const offset = reset ? 0 : state.logsOffset;
     const moreBtn = $("btn-load-more-logs");
     if (!reset && moreBtn) {
@@ -1209,6 +1263,7 @@
       toDate: state.logToDate || ""
     };
     const res = await callApi("appGetLogs", payload);
+    if (reqSeq !== state.logsReqSeq) return false;
     if (!reset && moreBtn) {
       moreBtn.disabled = false;
       moreBtn.textContent = "Xem th\u00eam nh\u1eadt k\u00fd c\u0169";
@@ -2349,189 +2404,9 @@
     await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
   }
 
-  // ==================== TAB 4: EXPENSES ====================
-  function applyExpensesData(data) {
-    if (!data || typeof data !== "object") return;
-    state.expenses = data;
-    state.expensesLoadedOnce = true;
-    saveJsonCache(LS.CACHE_EXPENSES, data);
-    renderExpenses();
-    renderNavBadges();
-  }
-
-  function renderExpenses() {
-    const exp = state.expenses;
-    const totalEl = $("exp-total");
-    const pendingEl = $("exp-pending");
-    const listEl = $("expense-list");
-    if (!exp) return;
-
-    if (totalEl) totalEl.textContent = formatVnd(exp.totalExpense || 0);
-    if (pendingEl) pendingEl.textContent = formatVnd(exp.pendingAmount || 0);
-
-    if (!listEl) return;
-    const rawItems = Array.isArray(exp.items) ? exp.items : [];
-    const items = rawItems.filter(function (it) {
-      const isPending = String(it.status || "") !== "\u0110\u00e3 chi";
-      if (state.expenseFilter === "pending") return isPending;
-      if (state.expenseFilter === "done") return !isPending;
-      return true;
-    });
-    if (items.length === 0) {
-      listEl.innerHTML = '<div class="empty-card">' + (rawItems.length > 0 ? "Kh\u00f4ng c\u00f3 kho\u1ea3n chi ph\u00f9 h\u1ee3p b\u1ed9 l\u1ecdc" : "Ch\u01b0a c\u00f3 kho\u1ea3n chi n\u00e0o") + "</div>";
-      return;
-    }
-
-    let html = "";
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      const isPending = String(it.status || "") !== "\u0110\u00e3 chi";
-      const payerDisplay = it.payer ? getStaffName(it.payer) : "Ch\u01b0a r\u00f5";
-      const dateDisplay = formatDisplayDateTime(it.dateIso);
-
-      html += '<div class="item-card">' +
-        '<div class="item-body">' +
-          '<div class="item-title">' + escHtml(it.note || "Kho\u1ea3n chi") + "</div>" +
-          '<div class="item-sub tabular">' + escHtml(payerDisplay + " \u2022 " + dateDisplay) + "</div>" +
-        "</div>" +
-        '<div class="item-end" style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;">' +
-          '<div class="item-amount">' + escHtml(formatVnd(it.amount)) + "</div>" +
-          '<div class="exp-actions-row">' +
-            (isPending
-              ? '<button type="button" class="btn btn-primary btn-xs" data-action="approve-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '">Duy\u1ec7t chi</button>'
-              : '<span class="pill pill-ok">\u0110\u00e3 chi</span>') +
-            '<button type="button" class="icon-mini-del" data-action="delete-expense" data-row="' + escHtml(it.rowIndex) + '" data-amount="' + escHtml(it.amount) + '" aria-label="X\u00f3a kho\u1ea3n chi">' + SVG.trash + "</button>" +
-          "</div>" +
-        "</div>" +
-      "</div>";
-    }
-    listEl.innerHTML = html;
-  }
-
-  async function deleteExpense(rowIndex, amount) {
-    const rIdx = Number(rowIndex);
-    const amt = Number(amount);
-    if (!rIdx || !window.confirm("X\u00f3a kho\u1ea3n chi " + formatVnd(amt) + "?")) return;
-    const res = await callApi("appDeleteExpense", { rowIndex: rIdx, amount: amt });
-    if (!res.ok) {
-      showToast(res.message, "err");
-      return;
-    }
-    showToast("\u0110\u00e3 x\u00f3a kho\u1ea3n chi.", "ok");
-    await loadExpenses(true);
-  }
-
-  async function loadExpenses(silent) {
-    const res = await callApi("appGetExpenses", { limit: EXP_PAGE_LIMIT });
-    if (!res.ok) {
-      if (!silent) showToast(res.message, "err");
-      return false;
-    }
-    applyExpensesData(res.data);
-    return true;
-  }
-
-  function openExpenseModal() {
-    state.reqIds.expense = genReqId("exp");
-    $("exp-amount").value = "";
-    $("exp-payer").value = "";
-    $("exp-note").value = "";
-    $("exp-status").value = "Ch\u1edd duy\u1ec7t";
-    const btn = $("btn-save-expense");
-    if (btn) btn.disabled = false;
-    openModal("modal-expense");
-  }
-
-  async function submitExpense() {
-    if (state.busy.has("expense")) return;
-    const amount = Math.round(Number($("exp-amount").value));
-    const payer = String($("exp-payer").value || "").trim();
-    const note = String($("exp-note").value || "").trim();
-    const status = String($("exp-status").value || "Ch\u1edd duy\u1ec7t");
-
-    if (!isFinite(amount) || amount <= 0) {
-      showToast("S\u1ed1 ti\u1ec1n chi ph\u1ea3i l\u1edbn h\u01a1n 0.", "err");
-      return;
-    }
-    if (!note) {
-      showToast("Vui l\u00f2ng nh\u1eadp n\u1ed9i dung chi.", "err");
-      return;
-    }
-    if (!state.reqIds.expense) state.reqIds.expense = genReqId("exp");
-
-    const btn = $("btn-save-expense");
-    state.busy.add("expense");
-    if (btn) btn.disabled = true;
-
-    const res = await callApi("appAddExpense", {
-      amount: amount,
-      payer: payer,
-      note: note,
-      status: status,
-      reqId: state.reqIds.expense
-    });
-
-    state.busy.delete("expense");
-    if (btn) btn.disabled = false;
-
-    if (!res.ok) {
-      showToast(res.message, "err");
-      return;
-    }
-
-    state.reqIds.expense = "";
-    closeModal("modal-expense");
-    showToast("\u0110\u00e3 ghi kho\u1ea3n chi.", "ok");
-    await loadExpenses(true);
-  }
-
-  async function approveExpenseOptimistic(rowIndex, amount) {
-    const rIdx = Number(rowIndex);
-    const amt = Number(amount);
-    if (!state.expenses || !Array.isArray(state.expenses.items)) return;
-    const key = "exp_app_" + rIdx + "_" + amt;
-    if (state.busy.has(key)) return;
-
-    let target = null;
-    for (let i = 0; i < state.expenses.items.length; i++) {
-      if (Number(state.expenses.items[i].rowIndex) === rIdx) {
-        target = state.expenses.items[i];
-        break;
-      }
-    }
-    if (!target || target.status === "\u0110\u00e3 chi") return;
-
-    state.busy.add(key);
-    const prevStatus = target.status;
-    const prevPending = Number(state.expenses.pendingAmount) || 0;
-
-    // Optimistic update
-    target.status = "\u0110\u00e3 chi";
-    state.expenses.pendingAmount = Math.max(0, prevPending - amt);
-    renderExpenses();
-
-    const res = await callApi("appApproveExpense", {
-      rowIndex: rIdx,
-      amount: amt
-    });
-    state.busy.delete(key);
-
-    if (!res.ok) {
-      // Rollback
-      target.status = prevStatus;
-      state.expenses.pendingAmount = prevPending;
-      renderExpenses();
-      showToast("Kh\u00f4ng duy\u1ec7t \u0111\u01b0\u1ee3c kho\u1ea3n chi: " + res.message, "err");
-      return;
-    }
-
-    saveJsonCache(LS.CACHE_EXPENSES, state.expenses);
-    renderNavBadges();
-    showToast("\u0110\u00e3 duy\u1ec7t kho\u1ea3n chi.", "ok");
-  }
-
-  // ==================== SETTINGS MODAL ====================
-  function openSettingsModal() {
+  // ==================== SETTINGS TAB ====================
+  function populateSettingsTab() {
+    renderStoreAvatar();
     const s = (state.dashboard && state.dashboard.settings) ? state.dashboard.settings : null;
     if (s) {
       $("set-store-name").value = s.storeName || "";
@@ -2551,10 +2426,10 @@
     if (devCard && state.dashboard) {
       const st = state.dashboard.storageStats || { logRows: 0, imgRows: 0, staffCount: 0 };
       devCard.innerHTML =
-        '<div class="device-meta-item"><span class="device-meta-label">M\u00e1y ch\u1ea5m c\u00f4ng</span><span class="device-meta-value">' + escHtml(state.dashboard.deviceId || "Ch\u01b0a r\u00f5") + "</span></div>" +
-        '<div class="device-meta-item"><span class="device-meta-label">\u0110\u1ed3ng b\u1ed9 cu\u1ed1i</span><span class="device-meta-value">' + escHtml(formatRelativeSync(state.dashboard.lastSyncIso)) + "</span></div>" +
-        '<div class="device-meta-item"><span class="device-meta-label">Nh\u00e2n s\u1ef1 / Nh\u1eadt k\u00fd</span><span class="device-meta-value">' + escHtml(String(st.staffCount || 0) + " NV \u2022 " + String(st.logRows || 0) + " d\u00f2ng") + "</span></div>" +
-        '<div class="device-meta-item"><span class="device-meta-label">\u1ea2nh \u0111ang l\u01b0u</span><span class="device-meta-value">' + escHtml(String(st.imgRows || 0) + " \u1ea3nh") + "</span></div>";
+        '<div class="device-meta-item"><span class="device-meta-label">M\u00e1y</span><span class="device-meta-value">' + escHtml(state.dashboard.deviceId || "Ch\u01b0a r\u00f5") + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">\u0110\u1ed3ng b\u1ed9</span><span class="device-meta-value">' + escHtml(formatRelativeSync(state.dashboard.lastSyncIso)) + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">Nh\u00e2n s\u1ef1</span><span class="device-meta-value">' + escHtml(String(st.staffCount || 0) + " NV \u2022 " + String(st.logRows || 0) + " l\u01b0\u1ee3t") + "</span></div>" +
+        '<div class="device-meta-item"><span class="device-meta-label">\u1ea2nh l\u01b0u</span><span class="device-meta-value">' + escHtml(String(st.imgRows || 0) + " \u1ea3nh") + "</span></div>";
     }
     const newKeyBox = $("set-new-key-box");
     if (newKeyBox) {
@@ -2562,7 +2437,6 @@
       const codeEl = newKeyBox.querySelector("[data-new-key-text]");
       if (codeEl) codeEl.textContent = state.lastRotatedKey || "";
     }
-    openModal("modal-settings");
   }
 
   async function saveSettings() {
@@ -2613,7 +2487,7 @@
     }
 
     showToast("\u0110\u00e3 l\u01b0u c\u00e0i \u0111\u1eb7t qu\u00e1n.", "ok");
-    await Promise.all([loadDashboard(true), loadPayroll(true), loadExpenses(true)]);
+    await Promise.all([loadDashboard(true), loadPayroll(true)]);
   }
 
   async function runMaintenance(mode, confirmMsg, btnId) {
@@ -2647,7 +2521,7 @@
 
     showToast(res.data && res.data.summary ? res.data.summary : "\u0110\u00e3 ho\u00e0n t\u1ea5t b\u1ea3o tr\u00ec.", "ok");
     if (mode === "repair" || mode === "archive") {
-      await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true), loadExpenses(true)]);
+      await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
     } else if (mode === "prune") {
       state.imgCache = {};
       await loadLogs(true, true);
@@ -2903,19 +2777,16 @@
       logRows.push([l.date, l.time, l.uid, l.name, l.type, Number(l.hours) || 0, Number(l.lateMin) || 0, l.status, l.note || ""]);
     });
 
-    const miscRows = [["Ph\u00e2n lo\u1ea1i", "Ng\u00e0y", "Ng\u01b0\u1eddi/NV", "Lo\u1ea1i", "S\u1ed1 ti\u1ec1n", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    const miscRows = [["Ng\u00e0y", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 ti\u1ec1n", "Ghi ch\u00fa"]];
     (d.adjustments || []).forEach(function (a) {
-      miscRows.push(["\u0110i\u1ec1u ch\u1ec9nh", a.date, a.name + " (" + a.uid + ")", a.type, Number(a.amount) || 0, "", a.note || ""]);
-    });
-    (d.expenses || []).forEach(function (e) {
-      miscRows.push(["Thu chi", e.date, e.payer || "", "Chi qu\u00e1n", Number(e.amount) || 0, e.status || "", e.note || ""]);
+      miscRows.push([a.date, a.uid, a.name, a.type, Number(a.amount) || 0, a.note || ""]);
     });
 
     const fname = "BangLuong_" + slugFilePart(d.storeName) + "_" + (d.periodKey || getTodayYmdGmt7()) + ".xlsx";
     downloadXlsx(fname, [
       { name: "Bang Luong", rows: payRows, widths: [12, 22, 14, 13, 10, 8, 9, 16, 15, 12, 14, 18] },
       { name: "Nhat Ky Cong", rows: logRows, widths: [12, 10, 12, 22, 8, 9, 12, 18, 22] },
-      { name: "Thu Chi & Dieu Chinh", rows: miscRows, widths: [14, 16, 22, 14, 14, 12, 24] }
+      { name: "Thuong Phat Ung", rows: miscRows, widths: [12, 12, 22, 14, 14, 24] }
     ]);
     showToast("\u0110\u00e3 t\u1ea3i file " + fname, "ok");
   }
@@ -3579,12 +3450,10 @@
     state.logsLoadedOnce = false;
     state.payroll = null;
     state.payrollLoadedOnce = false;
-    state.expenses = null;
-    state.expensesLoadedOnce = false;
     state.imgCache = {};
     state.avatarCache = {};
     state.lastRotatedKey = "";
-    state.reqIds = { manual: "", adj: "", expense: "" };
+    state.reqIds = { manual: "", adj: "" };
 
     const authUrl = $("auth-url");
     const authKey = $("auth-key");
@@ -3601,7 +3470,7 @@
 
   // ==================== TAB NAVIGATION ====================
   function switchTab(tabName) {
-    const valid = ["today", "logs", "payroll", "expenses"];
+    const valid = ["today", "logs", "payroll", "settings"];
     if (valid.indexOf(tabName) === -1) return;
     state.activeTab = tabName;
 
@@ -3626,21 +3495,27 @@
       loadLogs(true, false);
     } else if (tabName === "payroll" && !state.payrollLoadedOnce) {
       loadPayroll(false);
-    } else if (tabName === "expenses" && !state.expensesLoadedOnce) {
-      loadExpenses(false);
+    } else if (tabName === "settings") {
+      populateSettingsTab();
     }
   }
 
   async function refreshAll() {
     const btn = $("btn-refresh");
-    if (btn) btn.disabled = true;
+    if (btn) {
+      btn.disabled = true;
+      btn.classList.add("is-spinning");
+    }
     const okDash = await loadDashboard(false);
     if (okDash) {
-      const tasks = [loadLogs(true, true), loadPayroll(true), loadExpenses(true)];
+      const tasks = [loadLogs(true, true), loadPayroll(true)];
       await Promise.all(tasks);
       showToast("\u0110\u00e3 c\u1eadp nh\u1eadt d\u1eef li\u1ec7u m\u1edbi nh\u1ea5t.", "ok");
     }
-    if (btn) btn.disabled = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove("is-spinning");
+    }
   }
 
   // ==================== EVENT BINDING ====================
@@ -3652,6 +3527,16 @@
         validateAndConnect($("auth-url").value, $("auth-key").value, false);
       });
     }
+    const authUrl = $("auth-url");
+    if (authUrl) {
+      authUrl.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          const keyEl = $("auth-key");
+          if (keyEl) keyEl.focus();
+        }
+      });
+    }
     const authKey = $("auth-key");
     if (authKey) {
       authKey.addEventListener("keydown", function (ev) {
@@ -3661,13 +3546,19 @@
         }
       });
     }
+    const toggleKeyBtn = $("btn-toggle-auth-key");
+    if (toggleKeyBtn && authKey) {
+      toggleKeyBtn.addEventListener("click", function () {
+        const show = authKey.type === "password";
+        authKey.type = show ? "text" : "password";
+        toggleKeyBtn.classList.toggle("is-visible", show);
+        toggleKeyBtn.setAttribute("aria-pressed", show ? "true" : "false");
+      });
+    }
 
     // Header actions
     const btnRefresh = $("btn-refresh");
     if (btnRefresh) btnRefresh.addEventListener("click", refreshAll);
-
-    const btnOpenSettings = $("btn-open-settings");
-    if (btnOpenSettings) btnOpenSettings.addEventListener("click", openSettingsModal);
 
     // Bottom nav
     const bottomNav = $("bottom-nav");
@@ -3729,12 +3620,7 @@
         }
         if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
         if ($("log-to-date")) $("log-to-date").value = state.logToDate;
-        const allChips = logFilters.querySelectorAll(".chip");
-        for (let i = 0; i < allChips.length; i++) {
-          const isAct = allChips[i] === chip;
-          allChips[i].classList.toggle("is-active", isAct);
-          allChips[i].classList.toggle("active", isAct);
-        }
+        syncLogFilterChips();
         loadLogs(true, false);
       });
     }
@@ -3865,40 +3751,6 @@
       });
     }
 
-    // Tab 4 expenses
-    const btnOpenExpense = $("btn-open-expense");
-    if (btnOpenExpense) btnOpenExpense.addEventListener("click", openExpenseModal);
-
-    const expFilters = $("exp-filters");
-    if (expFilters) {
-      expFilters.addEventListener("click", function (ev) {
-        const chip = ev.target.closest("[data-exp-filter]");
-        if (!chip) return;
-        state.expenseFilter = chip.getAttribute("data-exp-filter") || "all";
-        const allChips = expFilters.querySelectorAll(".chip");
-        for (let i = 0; i < allChips.length; i++) {
-          const isAct = allChips[i] === chip;
-          allChips[i].classList.toggle("is-active", isAct);
-          allChips[i].classList.toggle("active", isAct);
-        }
-        renderExpenses();
-      });
-    }
-
-    const expList = $("expense-list");
-    if (expList) {
-      expList.addEventListener("click", function (ev) {
-        const btn = ev.target.closest("[data-action]");
-        if (!btn) return;
-        const action = btn.getAttribute("data-action");
-        if (action === "approve-expense") {
-          approveExpenseOptimistic(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
-        } else if (action === "delete-expense") {
-          deleteExpense(btn.getAttribute("data-row"), btn.getAttribute("data-amount"));
-        }
-      });
-    }
-
     // Modal backdrop & close buttons
     const backdrop = $("modal-backdrop");
     if (backdrop) {
@@ -3958,6 +3810,7 @@
         if ($("log-staff-filter")) $("log-staff-filter").value = uid;
         if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
         if ($("log-to-date")) $("log-to-date").value = state.logToDate;
+        syncLogFilterChips();
         closeModal("modal-payslip");
         switchTab("logs");
         loadLogs(true, false);
@@ -4002,8 +3855,6 @@
     }
     $("btn-confirm-replace").addEventListener("click", submitReplaceCard);
 
-    $("btn-save-expense").addEventListener("click", submitExpense);
-
     $("btn-save-settings").addEventListener("click", saveSettings);
     $("btn-prune-images").addEventListener("click", function () {
       runMaintenance(
@@ -4022,7 +3873,7 @@
     $("btn-repair-formulas").addEventListener("click", function () {
       runMaintenance(
         "repair",
-        "Kh\u00f4i ph\u1ee5c giao di\u1ec7n v\u00e0 c\u00f4ng th\u1ee9c c\u1ea3 5 tab trong Google Sheets?",
+        "Kh\u00f4i ph\u1ee5c giao di\u1ec7n v\u00e0 c\u00f4ng th\u1ee9c c\u1ea3 4 tab trong Google Sheets?",
         "btn-repair-formulas"
       );
     });
@@ -4055,6 +3906,7 @@
         showAuthScreen(qrCfg.error);
         return;
       }
+      showSplash("\u0110ang k\u1ebft n\u1ed1i t\u1eeb m\u00e3 QR...");
       await validateAndConnect(qrCfg.url, qrCfg.key, true);
       return;
     }
@@ -4074,18 +3926,20 @@
 
     state.url = savedUrl;
     state.key = savedKey;
+    showSplash("\u0110ang \u0111\u0103ng nh\u1eadp...");
 
     // Hydrate lightweight metadata cache for instant paint if available
     const cachedDash = readJsonCache(LS.CACHE_DASH);
     const cachedLogs = readJsonCache(LS.CACHE_LOGS);
     const cachedPayroll = readJsonCache(LS.CACHE_PAYROLL);
-    const cachedExp = readJsonCache(LS.CACHE_EXPENSES);
 
     if (cachedDash) {
       state.dashboard = cachedDash;
       populateStaffSelects();
       renderHeader();
+      renderStoreAvatar();
       renderToday();
+      populateSettingsTab();
     }
     if (cachedLogs && Array.isArray(cachedLogs.items)) {
       state.logs = cachedLogs.items;
@@ -4098,10 +3952,6 @@
       state.payroll = cachedPayroll;
       populateStaffSelects();
       renderPayroll();
-    }
-    if (cachedExp) {
-      state.expenses = cachedExp;
-      renderExpenses();
     }
 
     // Verify credentials against backend (keeps app-shell hidden if unauthorized)
@@ -4126,8 +3976,7 @@
 
     Promise.all([
       loadLogs(true, true),
-      loadPayroll(true),
-      loadExpenses(true)
+      loadPayroll(true)
     ]);
   }
 

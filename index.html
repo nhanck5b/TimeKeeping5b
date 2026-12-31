@@ -10,12 +10,12 @@
   <meta name="format-detection" content="telephone=no">
   <title>5B Chấm Công — Quản lý quán</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230F172A'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23FFFFFF' stroke-width='3.5' opacity='0.28'/%3E%3Cpath d='M32 20v12l8 5' fill='none' stroke='%2338BDF8' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='2.5' fill='%23FFFFFF'/%3E%3C/svg%3E">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230F172A'/%3E%3Ccircle cx='90' cy='90' r='48' fill='none' stroke='%23FFFFFF' stroke-width='9' opacity='0.24'/%3E%3Cpath d='M90 56v34l22 13' fill='none' stroke='%2338BDF8' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='90' cy='90' r='7' fill='%23FFFFFF'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230B1220'/%3E%3Cstop offset='55%25' stop-color='%231E3A8A'/%3E%3Cstop offset='100%25' stop-color='%232563EB'/%3E%3C/linearGradient%3E%3ClinearGradient id='arc' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338BDF8'/%3E%3Cstop offset='100%25' stop-color='%2393C5FD'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23bg)'/%3E%3Ccircle cx='32' cy='32' r='18' fill='none' stroke='%23FFFFFF' stroke-width='3.2' opacity='0.2'/%3E%3Cpath d='M32 14a18 18 0 0 1 17 12' fill='none' stroke='url(%23arc)' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M25 26l7 6 9-4.5' fill='none' stroke='%23FFFFFF' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='3' fill='%23FFFFFF'/%3E%3Ccircle cx='48' cy='48' r='8' fill='%2310B981' stroke='%23FFFFFF' stroke-width='2.2'/%3E%3Cpath d='M44.5 48l2.4 2.4 4.6-4.8' fill='none' stroke='%23FFFFFF' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%230B1220'/%3E%3Cstop offset='55%25' stop-color='%231E3A8A'/%3E%3Cstop offset='100%25' stop-color='%232563EB'/%3E%3C/linearGradient%3E%3ClinearGradient id='arc' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338BDF8'/%3E%3Cstop offset='100%25' stop-color='%2393C5FD'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='42' fill='url(%23bg)'/%3E%3Ccircle cx='90' cy='90' r='50' fill='none' stroke='%23FFFFFF' stroke-width='8.5' opacity='0.2'/%3E%3Cpath d='M90 40a50 50 0 0 1 47 33' fill='none' stroke='url(%23arc)' stroke-width='10' stroke-linecap='round'/%3E%3Cpath d='M70 73l20 17 26-13' fill='none' stroke='%23FFFFFF' stroke-width='10' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='90' cy='90' r='8.5' fill='%23FFFFFF'/%3E%3Ccircle cx='90' cy='90' r='3.5' fill='%232563EB'/%3E%3Ccircle cx='135' cy='135' r='20' fill='%2310B981' stroke='%23FFFFFF' stroke-width='5.5'/%3E%3Cpath d='M126 135l6.5 6.5 12-13' fill='none' stroke='%23FFFFFF' stroke-width='5.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=204">
+  <link rel="stylesheet" href="style.css?v=206">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -23,43 +23,82 @@
       <filter id="mcc5b-sharpen" color-interpolation-filters="sRGB">
         <feConvolveMatrix order="3" kernelMatrix="0 -0.35 0 -0.35 2.4 -0.35 0 -0.35 0" divisor="1" preserveAlpha="true"></feConvolveMatrix>
       </filter>
+      <linearGradient id="mcc5b-brand-bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#0B1220"></stop>
+        <stop offset="55%" stop-color="#1E3A8A"></stop>
+        <stop offset="100%" stop-color="#2563EB"></stop>
+      </linearGradient>
+      <linearGradient id="mcc5b-brand-arc" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#38BDF8"></stop>
+        <stop offset="100%" stop-color="#93C5FD"></stop>
+      </linearGradient>
     </defs>
   </svg>
   <div class="app-frame">
 
-    <!-- ==================== AUTH / LOCK SCREEN ==================== -->
-    <section id="view-auth" class="auth-screen" aria-label="Đăng nhập quản lý">
-      <div class="auth-card">
-        <div class="auth-brand">
-          <div class="auth-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" class="icon icon-lg">
-              <circle cx="12" cy="12" r="9"></circle>
-              <path d="M12 7v5l3.2 2"></path>
-            </svg>
-          </div>
-          <div>
-            <h1 class="auth-title">5B Chấm Công</h1>
-            <p class="auth-subtitle">Cổng quản lý dành cho chủ quán</p>
-          </div>
-        </div>
-
-        <div class="auth-note">
-          <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
-            <rect x="4" y="10" width="16" height="10" rx="2.5"></rect>
-            <path d="M8 10V7.5a4 4 0 0 1 8 0V10"></path>
+    <!-- ==================== AUTO-LOGIN SPLASH SCREEN ==================== -->
+    <section id="view-splash" class="splash-screen" aria-label="Đang đăng nhập">
+      <div class="splash-inner">
+        <div class="splash-logo-wrap" aria-hidden="true">
+          <div class="splash-pulse"></div>
+          <svg class="brand-mark brand-mark-lg" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="url(#mcc5b-brand-bg)"></rect>
+            <circle cx="32" cy="32" r="18" fill="none" stroke="#FFFFFF" stroke-width="3.2" opacity="0.2"></circle>
+            <path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="url(#mcc5b-brand-arc)" stroke-width="4" stroke-linecap="round"></path>
+            <path d="M25 26l7 6 9-4.5" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="32" cy="32" r="3" fill="#FFFFFF"></circle>
+            <circle cx="48" cy="48" r="8" fill="#10B981" stroke="#FFFFFF" stroke-width="2.2"></circle>
+            <path d="M44.5 48l2.4 2.4 4.6-4.8" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
           </svg>
-          <span>Quét mã QR chủ quán để tự động kết nối, hoặc nhập tay thông tin bên dưới.</span>
+        </div>
+        <div id="splash-title" class="splash-title">5B Chấm Công</div>
+        <div class="splash-loader" aria-hidden="true">
+          <span class="splash-spinner"></span>
+        </div>
+        <p id="splash-status" class="splash-status">Đang đăng nhập...</p>
+      </div>
+    </section>
+
+    <!-- ==================== AUTH / LOCK SCREEN ==================== -->
+    <section id="view-auth" class="auth-screen" aria-label="Đăng nhập quản lý" hidden>
+      <div class="auth-card">
+        <div class="auth-brand-center">
+          <svg class="brand-mark brand-mark-md" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="url(#mcc5b-brand-bg)"></rect>
+            <circle cx="32" cy="32" r="18" fill="none" stroke="#FFFFFF" stroke-width="3.2" opacity="0.2"></circle>
+            <path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="url(#mcc5b-brand-arc)" stroke-width="4" stroke-linecap="round"></path>
+            <path d="M25 26l7 6 9-4.5" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="32" cy="32" r="3" fill="#FFFFFF"></circle>
+            <circle cx="48" cy="48" r="8" fill="#10B981" stroke="#FFFFFF" stroke-width="2.2"></circle>
+            <path d="M44.5 48l2.4 2.4 4.6-4.8" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <h1 class="auth-title">5B Chấm Công</h1>
+          <p class="auth-subtitle">Quản lý chấm công &amp; bảng lương</p>
         </div>
 
         <div class="form-stack">
           <label class="field">
-            <span class="field-label">Đường dẫn kết nối (Web App URL)</span>
+            <span class="field-label">Web App URL</span>
             <input id="auth-url" class="input" type="url" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
           </label>
 
           <label class="field">
             <span class="field-label">Mã khóa quản lý</span>
-            <input id="auth-key" class="input" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mã khóa quản lý của quán">
+            <div class="input-pass-wrap">
+              <input id="auth-key" class="input input-pass" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nhập mã khóa quản lý">
+              <button id="btn-toggle-auth-key" type="button" class="input-eye-btn" aria-label="Hiện hoặc ẩn mã khóa" aria-pressed="false">
+                <svg class="icon icon-sm eye-open" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg class="icon icon-sm eye-off" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10.7 5.1A9.8 9.8 0 0 1 12 5c6.5 0 10 7 10 7a16.5 16.5 0 0 1-3.2 4.2"></path>
+                  <path d="M6.6 6.6A16.5 16.5 0 0 0 2 12s3.5 7 10 7a9.8 9.8 0 0 0 5.4-1.6"></path>
+                  <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path>
+                  <path d="M3 3l18 18"></path>
+                </svg>
+              </button>
+            </div>
           </label>
 
           <div id="auth-error" class="auth-error" role="alert" aria-live="polite"></div>
@@ -70,11 +109,22 @@
               <path d="M10 17l5-5-5-5"></path>
               <path d="M15 12H3"></path>
             </svg>
-            <span>Kết nối vào quán</span>
+            <span>Đăng nhập</span>
           </button>
         </div>
 
-        <p class="auth-foot">Thông tin khóa chỉ lưu trên thiết bị này của bạn.</p>
+        <p class="auth-qr-tip">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <path d="M14 14h3v3h-3z"></path>
+            <path d="M19 14h2v2"></path>
+            <path d="M14 19h2v2"></path>
+            <path d="M19 19h2v2"></path>
+          </svg>
+          <span>Hoặc quét mã QR chủ quán để vào thẳng</span>
+        </p>
       </div>
     </section>
 
@@ -95,12 +145,6 @@
             <svg viewBox="0 0 24 24" class="icon">
               <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"></path>
               <path d="M20 4v4.5h-4.5"></path>
-            </svg>
-          </button>
-          <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Mở cài đặt quán" title="Cài đặt">
-            <svg viewBox="0 0 24 24" class="icon">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </button>
         </div>
@@ -149,22 +193,24 @@
             </article>
           </div>
 
-          <div class="section-block">
-            <div class="section-head">
-              <h2 class="section-title">Cần xử lý ngay</h2>
-              <span class="section-hint">Chạm để duyệt nhanh</span>
+          <div class="today-columns">
+            <div class="section-block">
+              <div class="section-head">
+                <h2 class="section-title">Cần xử lý ngay</h2>
+                <span class="section-hint">Chạm để duyệt nhanh</span>
+              </div>
+              <div id="today-alerts" class="stack-list">
+                <div class="empty-card">Không có việc cần xử lý</div>
+              </div>
             </div>
-            <div id="today-alerts" class="stack-list">
-              <div class="empty-card">Không có việc cần xử lý</div>
-            </div>
-          </div>
 
-          <div class="section-block">
-            <div class="section-head">
-              <h2 class="section-title">Đang trong ca</h2>
-            </div>
-            <div id="today-in-shift" class="stack-list">
-              <div class="empty-card">Chưa có nhân viên đang trong ca</div>
+            <div class="section-block">
+              <div class="section-head">
+                <h2 class="section-title">Đang trong ca</h2>
+              </div>
+              <div id="today-in-shift" class="stack-list">
+                <div class="empty-card">Chưa có nhân viên đang trong ca</div>
+              </div>
             </div>
           </div>
         </section>
@@ -286,63 +332,247 @@
           </div>
         </section>
 
-        <!-- ========== TAB 4: THU CHI ========== -->
-        <section id="tab-expenses" class="tab-view" aria-label="Thu chi quán" hidden>
-          <div class="stat-grid">
-            <article class="card stat-card">
-              <div class="stat-top">
-                <span class="stat-label">Tổng chi trong kỳ</span>
-                <span class="stat-icon stat-icon-slate" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" class="icon icon-sm">
-                    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5.5A2.5 2.5 0 0 1 3 16.5z"></path>
-                    <path d="M16 12h2"></path>
-                  </svg>
-                </span>
-              </div>
-              <div id="exp-total" class="stat-value stat-value-money tabular">0 đ</div>
-            </article>
-
-            <article class="card stat-card">
-              <div class="stat-top">
-                <span class="stat-label">Đang chờ duyệt</span>
-                <span class="stat-icon stat-icon-amber" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" class="icon icon-sm">
-                    <circle cx="12" cy="12" r="9"></circle>
-                    <path d="M12 8v4"></path>
-                    <path d="M12 16h.01"></path>
-                  </svg>
-                </span>
-              </div>
-              <div id="exp-pending" class="stat-value stat-value-money tabular">0 đ</div>
-            </article>
-          </div>
-
-          <div class="section-head">
-            <h2 class="section-title">Các khoản chi</h2>
-            <button id="btn-open-expense" class="btn btn-primary btn-sm" type="button">
-              <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
-                <path d="M12 5v14"></path>
-                <path d="M5 12h14"></path>
+        <!-- ========== TAB 4: CÀI ĐẶT ========== -->
+        <section id="tab-settings" class="tab-view" aria-label="Cài đặt quán" hidden>
+          <div class="store-profile-card">
+            <span id="set-store-avatar" class="store-profile-avatar" aria-hidden="true">5B</span>
+            <div class="store-profile-copy">
+              <div id="set-profile-name" class="store-profile-name">Quán của tôi</div>
+              <div id="set-profile-sub" class="store-profile-sub">Chưa kết nối máy</div>
+            </div>
+            <span class="pill pill-ok store-profile-pill">
+              <svg viewBox="0 0 24 24" class="icon icon-xxs" aria-hidden="true">
+                <path d="M12 3 5 6v6c0 4.6 3.1 8 7 9 3.9-1 7-4.4 7-9V6l-7-3z"></path>
+                <path d="m9 12 2 2 4-4"></path>
               </svg>
-              <span>Ghi khoản chi</span>
-            </button>
+              <span>Đã nhớ máy</span>
+            </span>
           </div>
 
-          <div id="exp-filters" class="chip-group" role="tablist" aria-label="Lọc khoản chi">
-            <button type="button" class="chip is-active" data-exp-filter="all">Tất cả</button>
-            <button type="button" class="chip" data-exp-filter="pending">Chờ duyệt</button>
-            <button type="button" class="chip" data-exp-filter="done">Đã chi</button>
-          </div>
+          <div class="settings-layout">
+            <!-- Cột 1: Cấu hình quán -->
+            <div class="settings-col">
+              <div class="settings-group">
+                <div class="settings-group-title">Quán &amp; kỳ lương</div>
+                <div class="settings-card form-stack">
+                  <label class="field">
+                    <span class="field-label">Tên quán</span>
+                    <input id="set-store-name" class="input" type="text" maxlength="80" placeholder="Tên quán hiển thị">
+                  </label>
+                  <div class="form-row-2">
+                    <label class="field">
+                      <span class="field-label">Từ ngày</span>
+                      <input id="set-period-start" class="input tabular" type="date">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Đến ngày</span>
+                      <input id="set-period-end" class="input tabular" type="date">
+                    </label>
+                  </div>
+                </div>
+              </div>
 
-          <div id="expense-list" class="stack-list">
-            <div class="empty-card">Chưa có khoản chi nào</div>
+              <div class="settings-group">
+                <div class="settings-group-title">Ca làm &amp; tính công</div>
+                <div class="settings-card form-stack">
+                  <label class="switch-row">
+                    <div>
+                      <span class="switch-label">Tính đi trễ</span>
+                      <span class="switch-hint">So giờ quẹt với mốc ca</span>
+                    </div>
+                    <input id="set-late-en" class="switch-input" type="checkbox">
+                  </label>
+                  <div class="form-row-3">
+                    <label class="field">
+                      <span class="field-label">Ca sáng</span>
+                      <input id="set-morning" class="input tabular" type="time">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Ca chiều</span>
+                      <input id="set-afternoon" class="input tabular" type="time">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Ca tối</span>
+                      <input id="set-evening" class="input tabular" type="time">
+                    </label>
+                  </div>
+                  <div class="form-row-2">
+                    <label class="field">
+                      <span class="field-label">Trễ cho phép (phút)</span>
+                      <input id="set-grace" class="input tabular" type="number" inputmode="numeric" min="0" max="120">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Lương mặc định/h</span>
+                      <input id="set-default-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
+                    </label>
+                  </div>
+                  <label class="switch-row">
+                    <div>
+                      <span class="switch-label">Làm tròn 1.000 đ</span>
+                      <span class="switch-hint">Làm tròn thực lãnh</span>
+                    </div>
+                    <input id="set-round" class="switch-input" type="checkbox">
+                  </label>
+                  <div class="form-row-2">
+                    <label class="field">
+                      <span class="field-label">Giữ ảnh (ngày)</span>
+                      <input id="set-retention" class="input tabular" type="number" inputmode="numeric" min="7" max="365">
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Chống đúp (giây)</span>
+                      <input id="set-dup-sec" class="input tabular" type="number" inputmode="numeric" min="5" max="600">
+                    </label>
+                  </div>
+                  <button id="btn-save-settings" type="button" class="btn btn-accent btn-lg btn-block">
+                    <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                      <path d="m5 13 4 4L19 7"></path>
+                    </svg>
+                    <span>Lưu cài đặt</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cột 2: Thiết bị, bảo mật & bảo trì -->
+            <div class="settings-col">
+              <div id="set-device-card" class="device-meta-card"></div>
+
+              <div class="settings-group">
+                <div class="settings-group-title">Truy cập &amp; bảo trì</div>
+                <div class="settings-action-card">
+                  <button id="btn-open-share-login" type="button" class="action-row">
+                    <span class="action-icon action-icon-blue" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                        <path d="M14 14h3v3h-3z"></path>
+                        <path d="M19 14h2v2"></path>
+                        <path d="M14 19h2v2"></path>
+                        <path d="M19 19h2v2"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Đăng nhập máy khác</span>
+                      <span class="action-desc">Quét QR hoặc chép link</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+
+                  <button id="btn-prune-images" type="button" class="action-row">
+                    <span class="action-icon action-icon-slate" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                        <circle cx="9" cy="9.5" r="1.5"></circle>
+                        <path d="m21 15-5-5-9 9"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Dọn ảnh quá hạn</span>
+                      <span class="action-desc">Giữ bảng tính luôn nhẹ</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+
+                  <button id="btn-repair-formulas" type="button" class="action-row">
+                    <span class="action-icon action-icon-slate" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Sửa công thức Sheet</span>
+                      <span class="action-desc">Khôi phục chuẩn 4 tab</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+
+                <div id="set-new-key-box" class="new-key-box" hidden>
+                  <div class="new-key-label">Mã khóa mới (lưu dự phòng ngay)</div>
+                  <div class="new-key-value-row">
+                    <code class="new-key-code" data-new-key-text></code>
+                    <button id="btn-copy-new-key" type="button" class="btn btn-primary btn-sm">Sao chép</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group settings-group-sensitive">
+                <div class="settings-group-title">Kỳ lương &amp; bảo mật</div>
+                <div class="settings-action-card">
+                  <button id="btn-archive-period" type="button" class="action-row">
+                    <span class="action-icon action-icon-amber" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <rect x="3" y="4" width="18" height="4" rx="1"></rect>
+                        <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"></path>
+                        <path d="M10 12h4"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Chốt kỳ lương</span>
+                      <span class="action-desc">Sao lưu &amp; chuyển kỳ mới</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+
+                  <button id="btn-rotate-key" type="button" class="action-row">
+                    <span class="action-icon action-icon-amber" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <circle cx="8" cy="15" r="4"></circle>
+                        <path d="m10.85 12.15 8.15-8.15"></path>
+                        <path d="m17 6 2 2"></path>
+                        <path d="m14.5 8.5 2 2"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Đổi mã khóa</span>
+                      <span class="action-desc">Hủy toàn bộ QR cũ</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+
+                <div class="settings-action-card settings-danger-card">
+                  <button id="btn-logout" type="button" class="action-row is-danger">
+                    <span class="action-icon action-icon-rose" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <path d="M16 17l5-5-5-5"></path>
+                        <path d="M21 12H9"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Đăng xuất</span>
+                      <span class="action-desc">Xóa phiên trên máy này</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
       </main>
 
-      <!-- Bottom Navigation (4 tabs) -->
+      <!-- Bottom Navigation (Mobile) / Left Sidebar (Desktop) — 4 crisp tabs -->
       <nav id="bottom-nav" class="bottom-nav" aria-label="Điều hướng chính">
+        <div class="sidebar-brand" aria-hidden="true">
+          <svg class="brand-mark brand-mark-sm" viewBox="0 0 64 64" aria-hidden="true">
+            <rect width="64" height="64" rx="16" fill="url(#mcc5b-brand-bg)"></rect>
+            <circle cx="32" cy="32" r="18" fill="none" stroke="#FFFFFF" stroke-width="3.2" opacity="0.2"></circle>
+            <path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="url(#mcc5b-brand-arc)" stroke-width="4" stroke-linecap="round"></path>
+            <path d="M25 26l7 6 9-4.5" fill="none" stroke="#FFFFFF" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"></path>
+            <circle cx="32" cy="32" r="3" fill="#FFFFFF"></circle>
+            <circle cx="48" cy="48" r="8" fill="#10B981" stroke="#FFFFFF" stroke-width="2.2"></circle>
+            <path d="M44.5 48l2.4 2.4 4.6-4.8" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <div class="sidebar-brand-text">
+            <div class="sidebar-title">5B Chấm Công</div>
+            <div class="sidebar-sub">Quản lý quán</div>
+          </div>
+        </div>
+
         <button type="button" class="nav-btn is-active" data-tab="today">
           <span class="nav-icon-wrap">
             <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
@@ -376,17 +606,17 @@
           <span>Bảng lương</span>
         </button>
 
-        <button type="button" class="nav-btn" data-tab="expenses">
-          <span class="nav-icon-wrap">
-            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
-              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path>
-              <path d="M9 8h6"></path>
-              <path d="M9 12h6"></path>
-              <path d="M9 16h3.5"></path>
-            </svg>
-            <span id="badge-expenses" class="nav-badge" hidden>0</span>
+        <button type="button" class="nav-btn nav-btn-settings" data-tab="settings">
+          <span class="nav-store-wrap" aria-hidden="true">
+            <span id="nav-store-avatar" class="nav-store-avatar">5B</span>
+            <span class="nav-store-gear">
+              <svg viewBox="0 0 24 24" class="gear-mini-svg">
+                <circle cx="12" cy="12" r="3.2"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </span>
           </span>
-          <span>Thu chi</span>
+          <span>Cài đặt</span>
         </button>
       </nav>
     </div>
@@ -725,280 +955,6 @@
       </div>
     </div>
 
-    <!-- ==================== MODAL: GHI KHOẢN CHI ==================== -->
-    <div id="modal-expense" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-expense-title" hidden>
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <h3 id="modal-expense-title" class="sheet-title">Ghi khoản chi mới</h3>
-        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
-          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
-        </button>
-      </div>
-      <div class="sheet-body form-stack">
-        <label class="field">
-          <span class="field-label">Số tiền (VNĐ)</span>
-          <input id="exp-amount" class="input tabular" type="number" inputmode="numeric" min="0" step="1000" placeholder="Ví dụ: 250000">
-        </label>
-        <label class="field">
-          <span class="field-label">Người chi</span>
-          <input id="exp-payer" class="input" type="text" maxlength="60" placeholder="Ví dụ: Quản lý ca sáng">
-        </label>
-        <label class="field">
-          <span class="field-label">Nội dung chi</span>
-          <input id="exp-note" class="input" type="text" maxlength="160" placeholder="Ví dụ: Mua đá viên, sữa tươi">
-        </label>
-        <label class="field">
-          <span class="field-label">Trạng thái</span>
-          <select id="exp-status" class="select">
-            <option value="Chờ duyệt">Chờ duyệt</option>
-            <option value="Đã chi">Đã chi</option>
-          </select>
-        </label>
-      </div>
-      <div class="sheet-foot">
-        <button type="button" class="btn btn-secondary" data-close-modal>Hủy</button>
-        <button id="btn-save-expense" type="button" class="btn btn-primary">Lưu khoản chi</button>
-      </div>
-    </div>
-
-    <!-- ==================== MODAL: CÀI ĐẶT QUÁN ==================== -->
-    <div id="modal-settings" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title" hidden>
-      <div class="sheet-handle" aria-hidden="true"></div>
-      <div class="sheet-head">
-        <h3 id="modal-settings-title" class="sheet-title">Cài đặt quán</h3>
-        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
-          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
-        </button>
-      </div>
-      <div class="sheet-body settings-grouped-body">
-
-        <!-- Nhóm 1: Thông tin & kỳ lương -->
-        <div class="settings-group">
-          <div class="settings-group-title">Thông tin &amp; kỳ lương</div>
-          <div class="settings-card form-stack">
-            <label class="field">
-              <span class="field-label">Tên quán</span>
-              <input id="set-store-name" class="input" type="text" maxlength="80" placeholder="Tên quán hiển thị">
-            </label>
-
-            <div class="form-row-2">
-              <label class="field">
-                <span class="field-label">Từ ngày</span>
-                <input id="set-period-start" class="input tabular" type="date">
-              </label>
-              <label class="field">
-                <span class="field-label">Đến ngày</span>
-                <input id="set-period-end" class="input tabular" type="date">
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Nhóm 2: Ca làm & tính công -->
-        <div class="settings-group">
-          <div class="settings-group-title">Ca làm &amp; tính công</div>
-          <div class="settings-card form-stack">
-            <label class="switch-row">
-              <div>
-                <span class="switch-label">Tính đi trễ</span>
-                <span class="switch-hint">So giờ quẹt vào với mốc ca</span>
-              </div>
-              <input id="set-late-en" class="switch-input" type="checkbox">
-            </label>
-
-            <div class="form-row-3">
-              <label class="field">
-                <span class="field-label">Ca sáng</span>
-                <input id="set-morning" class="input tabular" type="time">
-              </label>
-              <label class="field">
-                <span class="field-label">Ca chiều</span>
-                <input id="set-afternoon" class="input tabular" type="time">
-              </label>
-              <label class="field">
-                <span class="field-label">Ca tối</span>
-                <input id="set-evening" class="input tabular" type="time">
-              </label>
-            </div>
-
-            <div class="form-row-2">
-              <label class="field">
-                <span class="field-label">Cho phép trễ (phút)</span>
-                <input id="set-grace" class="input tabular" type="number" inputmode="numeric" min="0" max="120">
-              </label>
-              <label class="field">
-                <span class="field-label">Lương mặc định / giờ</span>
-                <input id="set-default-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
-              </label>
-            </div>
-
-            <label class="switch-row">
-              <div>
-                <span class="switch-label">Làm tròn 1.000 đ</span>
-                <span class="switch-hint">Làm tròn số thực lãnh cho gọn</span>
-              </div>
-              <input id="set-round" class="switch-input" type="checkbox">
-            </label>
-
-            <div class="form-row-2">
-              <label class="field">
-                <span class="field-label">Số ngày giữ ảnh</span>
-                <input id="set-retention" class="input tabular" type="number" inputmode="numeric" min="7" max="365">
-              </label>
-              <label class="field">
-                <span class="field-label">Chống quẹt đúp (giây)</span>
-                <input id="set-dup-sec" class="input tabular" type="number" inputmode="numeric" min="5" max="600">
-              </label>
-            </div>
-
-            <button id="btn-save-settings" type="button" class="btn btn-accent btn-lg btn-block">
-              <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
-                <path d="m5 13 4 4L19 7"></path>
-              </svg>
-              <span>Lưu cài đặt</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Nhóm 3: Bảo mật & phiên đăng nhập -->
-        <div class="settings-group">
-          <div class="settings-group-title">Bảo mật &amp; phiên đăng nhập</div>
-
-          <div class="session-trust-card" role="status">
-            <span class="session-trust-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" class="icon icon-sm">
-                <path d="M12 3 5 6v6c0 4.6 3.1 8 7 9 3.9-1 7-4.4 7-9V6l-7-3z"></path>
-                <path d="m9 12 2 2 4-4"></path>
-              </svg>
-            </span>
-            <div class="session-trust-copy">
-              <div class="session-trust-title">Đã ghi nhớ đăng nhập trên máy này — lần sau mở App sẽ vào thẳng, không cần nhập lại mật khẩu</div>
-              <div class="session-trust-hint">Nhớ đăng xuất nếu đang dùng máy chung</div>
-            </div>
-          </div>
-
-          <div class="settings-action-card">
-            <button id="btn-open-share-login" type="button" class="action-row">
-              <span class="action-icon action-icon-blue" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                  <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                  <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                  <path d="M14 14h3v3h-3z"></path>
-                  <path d="M19 14h2v2"></path>
-                  <path d="M14 19h2v2"></path>
-                  <path d="M19 19h2v2"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Đăng nhập thiết bị khác</span>
-                <span class="action-desc">Quét QR hoặc chép link để mở trên máy khác</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-          </div>
-
-          <div id="set-new-key-box" class="new-key-box" hidden>
-            <div class="new-key-label">Mã khóa quản lý mới (hãy sao chép lưu dự phòng)</div>
-            <div class="new-key-value-row">
-              <code class="new-key-code" data-new-key-text></code>
-              <button id="btn-copy-new-key" type="button" class="btn btn-primary btn-sm">Sao chép</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Nhóm 4: Bảo trì bảng tính -->
-        <div class="settings-group">
-          <div class="settings-group-title">Bảo trì bảng tính</div>
-          <div id="set-device-card" class="device-meta-card"></div>
-          <div class="settings-action-card">
-            <button id="btn-prune-images" type="button" class="action-row">
-              <span class="action-icon action-icon-slate" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
-                  <circle cx="9" cy="9.5" r="1.5"></circle>
-                  <path d="m21 15-5-5-9 9"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Dọn ảnh quá hạn</span>
-                <span class="action-desc">Xóa ảnh cũ quá số ngày lưu để bảng tính luôn nhẹ</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-
-            <button id="btn-repair-formulas" type="button" class="action-row">
-              <span class="action-icon action-icon-slate" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Khôi phục công thức bảng tính</span>
-                <span class="action-desc">Tự động sửa công thức và định dạng 5 tab Google Sheets</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Nhóm 5: Thao tác nhạy cảm -->
-        <div class="settings-group settings-group-sensitive">
-          <div class="settings-group-title">Thao tác nhạy cảm</div>
-          <div class="settings-action-card">
-            <button id="btn-archive-period" type="button" class="action-row">
-              <span class="action-icon action-icon-amber" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <rect x="3" y="4" width="18" height="4" rx="1"></rect>
-                  <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"></path>
-                  <path d="M10 12h4"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Chốt &amp; lưu trữ kỳ lương</span>
-                <span class="action-desc">Sao lưu kỳ hiện tại và dọn bớt nhật ký quá cũ</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-
-            <button id="btn-rotate-key" type="button" class="action-row">
-              <span class="action-icon action-icon-amber" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <circle cx="8" cy="15" r="4"></circle>
-                  <path d="m10.85 12.15 8.15-8.15"></path>
-                  <path d="m17 6 2 2"></path>
-                  <path d="m14.5 8.5 2 2"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Đổi mã khóa quản lý</span>
-                <span class="action-desc">Tạo khóa mới, vô hiệu hóa ngay toàn bộ mã QR cũ</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-          </div>
-
-          <div class="settings-action-card settings-danger-card">
-            <button id="btn-logout" type="button" class="action-row is-danger">
-              <span class="action-icon action-icon-rose" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="icon icon-sm">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                  <path d="M16 17l5-5-5-5"></path>
-                  <path d="M21 12H9"></path>
-                </svg>
-              </span>
-              <span class="action-copy">
-                <span class="action-title">Đăng xuất khỏi máy này</span>
-                <span class="action-desc">Xóa phiên đăng nhập và bộ nhớ tạm trên thiết bị này</span>
-              </span>
-              <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-            </button>
-          </div>
-        </div>
-
-      </div>
-    </div>
-
     <!-- ==================== MODAL: HƯỚNG DẪN THÊM NHÂN VIÊN BẰNG THẺ CHỦ ==================== -->
     <div id="modal-enroll-guide" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-enroll-title" hidden>
       <div class="sheet-handle" aria-hidden="true"></div>
@@ -1109,6 +1065,6 @@
 
   </div>
 
-  <script src="app.js?v=204" defer></script>
+  <script src="app.js?v=206" defer></script>
 </body>
 </html>
