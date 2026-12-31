@@ -31,34 +31,64 @@
     LS.CACHE_PAYROLL
   ];
 
-  // Popular Vietnamese banks for VietQR (NAPAS BIN codes)
+  // 50 official Vietnamese NAPAS / VietQR banks (logo + search aliases + brand fallback color)
   const VN_BANKS = [
-    { bin: "970436", name: "Vietcombank (VCB)" },
-    { bin: "970415", name: "VietinBank (CTG)" },
-    { bin: "970418", name: "BIDV" },
-    { bin: "970405", name: "Agribank" },
-    { bin: "970407", name: "Techcombank (TCB)" },
-    { bin: "970422", name: "MB Bank (MB)" },
-    { bin: "970416", name: "ACB" },
-    { bin: "970432", name: "VPBank" },
-    { bin: "970423", name: "TPBank" },
-    { bin: "970403", name: "Sacombank" },
-    { bin: "970437", name: "HDBank" },
-    { bin: "970441", name: "VIB" },
-    { bin: "970443", name: "SHB" },
-    { bin: "970431", name: "Eximbank" },
-    { bin: "970426", name: "MSB" },
-    { bin: "970448", name: "OCB" },
-    { bin: "970440", name: "SeABank" },
-    { bin: "970449", name: "LPBank" },
-    { bin: "970428", name: "Nam A Bank" },
-    { bin: "970412", name: "PVcomBank" },
-    { bin: "546034", name: "Cake by VPBank" },
-    { bin: "963388", name: "Timo by BVBank" }
+    { bin: "970436", code: "VCB", short: "Vietcombank", name: "Vietcombank (VCB)", color: "#1B6E2A", keys: "vcb ngoai thuong" },
+    { bin: "970415", code: "ICB", short: "VietinBank", name: "VietinBank (CTG)", color: "#00599C", keys: "ctg icb cong thuong" },
+    { bin: "970418", code: "BIDV", short: "BIDV", name: "BIDV", color: "#006972", keys: "bidv dau tu phat trien" },
+    { bin: "970405", code: "VBA", short: "Agribank", name: "Agribank", color: "#8E1B24", keys: "agri vba nong nghiep" },
+    { bin: "970407", code: "TCB", short: "Techcombank", name: "Techcombank (TCB)", color: "#D62828", keys: "tcb ky thuong" },
+    { bin: "970422", code: "MB", short: "MB Bank", name: "MB Bank (MB)", color: "#141ED2", keys: "mb quan doi mbbank" },
+    { bin: "970416", code: "ACB", short: "ACB", name: "ACB", color: "#00468E", keys: "acb a chau" },
+    { bin: "970432", code: "VPB", short: "VPBank", name: "VPBank", color: "#008D4C", keys: "vpb vpbank thinh vuong" },
+    { bin: "970423", code: "TPB", short: "TPBank", name: "TPBank", color: "#6D28D9", keys: "tpb tien phong" },
+    { bin: "970403", code: "STB", short: "Sacombank", name: "Sacombank", color: "#0062AD", keys: "stb sgb sai gon thuong tin" },
+    { bin: "970437", code: "HDB", short: "HDBank", name: "HDBank", color: "#D9261C", keys: "hdb phat trien tphcm" },
+    { bin: "970441", code: "VIB", short: "VIB", name: "VIB", color: "#0066B3", keys: "vib quoc te" },
+    { bin: "970443", code: "SHB", short: "SHB", name: "SHB", color: "#F26522", keys: "shb sai gon ha noi" },
+    { bin: "970431", code: "EIB", short: "Eximbank", name: "Eximbank", color: "#0098DA", keys: "eib xuat nhap khau" },
+    { bin: "970426", code: "MSB", short: "MSB", name: "MSB", color: "#D61F26", keys: "msb hang hai maritime" },
+    { bin: "970448", code: "OCB", short: "OCB", name: "OCB", color: "#008046", keys: "ocb phuong dong" },
+    { bin: "970440", code: "SEAB", short: "SeABank", name: "SeABank", color: "#CE181E", keys: "seab dong nam a" },
+    { bin: "970449", code: "LPB", short: "LPBank", name: "LPBank", color: "#B86A00", keys: "lpb buu dien lien viet lpb" },
+    { bin: "970428", code: "NAB", short: "Nam A Bank", name: "Nam A Bank", color: "#0055A5", keys: "nab nam a" },
+    { bin: "970412", code: "PVCB", short: "PVcomBank", name: "PVcomBank", color: "#D9A404", keys: "pvcb dai chung" },
+    { bin: "546034", code: "CAKE", short: "Cake", name: "Cake by VPBank", color: "#E91E63", keys: "cake vpbank so" },
+    { bin: "963388", code: "TIMO", short: "Timo", name: "Timo by BVBank", color: "#5B21B6", keys: "timo bvbank ban viet" },
+    { bin: "546035", code: "UBANK", short: "Ubank", name: "Ubank by VPBank", color: "#F97316", keys: "ubank vpbank" },
+    { bin: "970454", code: "VCCB", short: "BVBank", name: "BVBank (Bản Việt)", color: "#1D4ED8", keys: "vccb bvbank ban viet vietcapital" },
+    { bin: "970425", code: "ABB", short: "ABBank", name: "ABBank", color: "#009698", keys: "abb an binh" },
+    { bin: "970409", code: "BAB", short: "Bac A Bank", name: "Bac A Bank", color: "#4D4D4F", keys: "bab bac a" },
+    { bin: "970438", code: "BVB", short: "BaoViet", name: "BaoViet Bank", color: "#0072BC", keys: "bvb bao viet" },
+    { bin: "970429", code: "SCB", short: "SCB", name: "SCB", color: "#1C5091", keys: "scb sai gon" },
+    { bin: "970452", code: "KLB", short: "KienLong", name: "KienlongBank", color: "#007A87", keys: "klb kien long" },
+    { bin: "970419", code: "NCB", short: "NCB", name: "NCB", color: "#0054A6", keys: "ncb quoc dan" },
+    { bin: "970430", code: "PGB", short: "PGBank", name: "PGBank", color: "#0B5394", keys: "pgb xang dau petrolimex" },
+    { bin: "970427", code: "VAB", short: "VietABank", name: "VietABank", color: "#004B8D", keys: "vab viet a" },
+    { bin: "970433", code: "VIETBANK", short: "VietBank", name: "VietBank", color: "#005B9A", keys: "vietbank viet nam thuong tin" },
+    { bin: "970400", code: "SGICB", short: "SaigonBank", name: "SaigonBank", color: "#0067AC", keys: "sgicb saigoncongthuong" },
+    { bin: "970406", code: "DOB", short: "Vikki / Đông Á", name: "Vikki (Đông Á)", color: "#0284C7", keys: "dob vikki dong a donga" },
+    { bin: "970414", code: "OCEANBANK", short: "MBV / Ocean", name: "MBV (OceanBank)", color: "#005596", keys: "oceanbank mbv dai duong" },
+    { bin: "970408", code: "GPB", short: "GPBank", name: "GPBank", color: "#1D4E89", keys: "gpb dau khi toan cau" },
+    { bin: "970444", code: "CBB", short: "CBBank", name: "CBBank", color: "#006A4E", keys: "cbb xay dung vncb" },
+    { bin: "970446", code: "COOPBANK", short: "Co-opBank", name: "Co-opBank", color: "#0B6E4F", keys: "coopbank hop tac xa" },
+    { bin: "970424", code: "SHBVN", short: "Shinhan", name: "Shinhan Bank", color: "#0046FF", keys: "shbvn shinhan han quoc" },
+    { bin: "970457", code: "WVN", short: "Woori", name: "Woori Bank", color: "#0067AC", keys: "wvn woori han quoc" },
+    { bin: "970439", code: "PBVN", short: "Public Bank", name: "Public Bank", color: "#C8102E", keys: "pbvn public vid" },
+    { bin: "422589", code: "CIMB", short: "CIMB", name: "CIMB Bank", color: "#780000", keys: "cimb" },
+    { bin: "458761", code: "HSBC", short: "HSBC", name: "HSBC", color: "#DB0011", keys: "hsbc" },
+    { bin: "970410", code: "SCVN", short: "Std Chartered", name: "Standard Chartered", color: "#0072AA", keys: "scvn standard chartered" },
+    { bin: "970434", code: "IVB", short: "Indovina", name: "Indovina Bank", color: "#1B4F72", keys: "ivb indovina" },
+    { bin: "970421", code: "VRB", short: "VRB", name: "VRB (Việt Nga)", color: "#154360", keys: "vrb viet nga" },
+    { bin: "970442", code: "HLBVN", short: "Hong Leong", name: "Hong Leong Bank", color: "#002F6C", keys: "hlbvn hong leong" },
+    { bin: "668888", code: "KBank", short: "KBank", name: "KBank", color: "#138F2D", keys: "kbank kasikorn thai lan" },
+    { bin: "970462", code: "KBHN", short: "Kookmin", name: "Kookmin Bank", color: "#9C6B00", keys: "kbhn kookmin kb han quoc" }
   ];
 
+  const BANK_BY_BIN = {};
   const BANK_NAME_BY_BIN = {};
   for (let i = 0; i < VN_BANKS.length; i++) {
+    BANK_BY_BIN[VN_BANKS[i].bin] = VN_BANKS[i];
     BANK_NAME_BY_BIN[VN_BANKS[i].bin] = VN_BANKS[i].name;
   }
 
@@ -973,15 +1003,99 @@
     }
   }
 
-  function populateBankSelect() {
-    const sel = $("stf-bank-bin");
-    if (!sel) return;
-    let html = '<option value="">-- Ch\u1ecdn ng\u00e2n h\u00e0ng --</option>';
-    for (let i = 0; i < VN_BANKS.length; i++) {
-      const b = VN_BANKS[i];
-      html += '<option value="' + escHtml(b.bin) + '">' + escHtml(b.name + " - " + b.bin) + "</option>";
+  function normalizeSearchVi(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\u0111/g, "d")
+      .replace(/\u0110/g, "D")
+      .toLowerCase()
+      .trim();
+  }
+
+  function bankLogoHtml(bank) {
+    if (!bank) return "";
+    const url = "https://api.vietqr.io/img/" + encodeURIComponent(bank.code) + ".png";
+    const mono = String(bank.code || "").slice(0, 4).toUpperCase();
+    return '<img src="' + escHtml(url) + '" alt="' + escHtml(bank.short) + '" loading="lazy" data-bank-mono="' + escHtml(mono) + '" data-bank-color="' + escHtml(bank.color || "#2563EB") + '">';
+  }
+
+  function handleBankLogoError(ev) {
+    const img = ev.target;
+    if (!img || img.tagName !== "IMG") return;
+    const mono = img.getAttribute("data-bank-mono");
+    if (!mono || !img.parentNode) return;
+    const pill = document.createElement("span");
+    pill.className = "bank-mono-pill";
+    pill.style.background = img.getAttribute("data-bank-color") || "#2563EB";
+    pill.textContent = mono;
+    img.parentNode.replaceChild(pill, img);
+  }
+
+  function renderSelectedBankTrigger(binRaw) {
+    const bin = String(binRaw || "").replace(/[^\d]/g, "");
+    const inp = $("stf-bank-bin");
+    const logoEl = $("stf-bank-logo");
+    const lblEl = $("stf-bank-label");
+    const clearBtn = $("btn-clear-bank");
+    if (inp) inp.value = bin;
+    const bank = bin ? BANK_BY_BIN[bin] : null;
+    if (bank) {
+      if (logoEl) logoEl.innerHTML = bankLogoHtml(bank);
+      if (lblEl) {
+        lblEl.textContent = bank.name;
+        lblEl.classList.remove("is-placeholder");
+      }
+      if (clearBtn) clearBtn.hidden = false;
+    } else if (bin) {
+      if (logoEl) logoEl.innerHTML = "";
+      if (lblEl) {
+        lblEl.textContent = "Ng\u00e2n h\u00e0ng kh\u00e1c (" + bin + ")";
+        lblEl.classList.remove("is-placeholder");
+      }
+      if (clearBtn) clearBtn.hidden = false;
+    } else {
+      if (logoEl) logoEl.innerHTML = "";
+      if (lblEl) {
+        lblEl.textContent = "Ch\u1ecdn ng\u00e2n h\u00e0ng...";
+        lblEl.classList.add("is-placeholder");
+      }
+      if (clearBtn) clearBtn.hidden = true;
     }
-    sel.innerHTML = html;
+  }
+
+  function renderBankGrid(query) {
+    const grid = $("bank-grid");
+    if (!grid) return;
+    const q = normalizeSearchVi(query);
+    const curBin = $("stf-bank-bin") ? String($("stf-bank-bin").value || "").trim() : "";
+    const list = q
+      ? VN_BANKS.filter(function (b) {
+          const hay = normalizeSearchVi(b.short + " " + b.name + " " + b.code + " " + b.keys);
+          return hay.indexOf(q) !== -1;
+        })
+      : VN_BANKS;
+    if (list.length === 0) {
+      grid.innerHTML = '<div class="bank-grid-empty">Kh\u00f4ng t\u00ecm th\u1ea5y ng\u00e2n h\u00e0ng ph\u00f9 h\u1ee3p.</div>';
+      return;
+    }
+    let html = "";
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const selCls = b.bin === curBin ? " is-selected" : "";
+      html += '<button type="button" class="bank-tile' + selCls + '" data-bank-bin="' + escHtml(b.bin) + '">' +
+        '<span class="bank-tile-logo">' + bankLogoHtml(b) + "</span>" +
+        '<span class="bank-tile-name">' + escHtml(b.short) + "</span>" +
+      "</button>";
+    }
+    grid.innerHTML = html;
+  }
+
+  function openBankPickerModal() {
+    const sInp = $("bank-search-input");
+    if (sInp) sInp.value = "";
+    renderBankGrid("");
+    openModal("modal-bank-picker");
   }
 
   // ==================== STATUS PILL HELPER ====================
@@ -1922,7 +2036,8 @@
             ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">'
             : escHtml(initialsOf(it.name, it.uid));
           const isInactive = String(it.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
-          const bankTag = (it.bankBin && it.bankAcc) ? " \u2022 C\u00f3 STK" : "";
+          const bankName = it.bankBin ? (BANK_NAME_BY_BIN[it.bankBin] || "") : "";
+          const bankTag = (it.bankBin && it.bankAcc) ? (" \u2022 " + (bankName || "C\u00f3 STK")) : "";
           sHtml += '<div class="item-card is-clickable" data-action="open-staff" data-uid="' + escHtml(it.uid) + '">' +
             '<div class="avatar-circle">' + avHtml + "</div>" +
             '<div class="item-body">' +
@@ -2352,7 +2467,7 @@
       statusEl.value = isInactive
         ? "\u25CF T\u1ea1m ngh\u1ec9"
         : "\u25CF \u0110ang l\u00e0m";
-      bankBinEl.value = existing.bankBin || "";
+      renderSelectedBankTrigger(existing.bankBin || "");
       bankAccEl.value = existing.bankAcc || "";
       const avUri = getAvatarUri(existing.uid, existing.avatar);
       if (avUri) avPreview.setAttribute("src", avUri);
@@ -2369,7 +2484,7 @@
       wageEl.value = formatMoneyInputVal(defaultWage > 0 ? defaultWage : 25000);
       shiftEl.value = "Xoay ca";
       statusEl.value = "\u25CF \u0110ang l\u00e0m";
-      bankBinEl.value = "";
+      renderSelectedBankTrigger("");
       bankAccEl.value = "";
       // Show ESP32-captured face portrait from unnamedCards/avatarCache!
       let newAv = getAvatarUri(normalizedUid, "");
@@ -2395,7 +2510,7 @@
       wageEl.value = formatMoneyInputVal(defaultWage > 0 ? defaultWage : 25000);
       shiftEl.value = "Xoay ca";
       statusEl.value = "\u25CF \u0110ang l\u00e0m";
-      bankBinEl.value = "";
+      renderSelectedBankTrigger("");
       bankAccEl.value = "";
       avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
@@ -3599,10 +3714,11 @@
       const aj = Number(it.adjTotal) || 0;
       const np = Number(it.netPay) || 0;
       sumHours += h; sumBase += bp; sumExtra += ex; sumPen += pn; sumLate += lt; sumMiss += ms; sumAdj += aj; sumNet += np;
+      const bankLabel = BANK_NAME_BY_BIN[it.bankBin] || it.bankBin || "";
       if (hasAuto) {
-        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, bp, ex, -pn, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, bp, ex, -pn, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", bankLabel, it.bankAcc || ""]);
       } else {
-        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+        payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", bankLabel, it.bankAcc || ""]);
       }
     });
 
@@ -3626,8 +3742,8 @@
 
     const fname = "BangLuong_" + slugFilePart(d.storeName) + "_" + (d.periodKey || getTodayYmdGmt7()) + ".xlsx";
     const payHeaders = hasAuto
-      ? ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "L\u01b0\u01a1ng CB", "OT / L\u1ec5", "Ph\u1ea1t tr\u1ec5 T\u0110", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"]
-      : ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"];
+      ? ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "L\u01b0\u01a1ng CB", "OT / L\u1ec5", "Ph\u1ea1t tr\u1ec5 T\u0110", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng", "S\u1ed1 TK"]
+      : ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng", "S\u1ed1 TK"];
     const payColTypes = hasAuto
       ? ["center", "text", "center", "vnd", "hours", "vnd", "vnd", "vnd", "int", "int", "vnd", "vnd", "badge", "center", "center"]
       : ["center", "text", "center", "vnd", "hours", "int", "int", "vnd", "vnd", "badge", "center", "center"];
@@ -3637,8 +3753,8 @@
           : ["T\u1ed4NG C\u1ed8NG", payList.length + " nh\u00e2n vi\u00ean", "", "", Math.round(sumHours * 100) / 100, sumLate, sumMiss, Math.round(sumAdj), Math.round(sumNet), "", "", ""])
       : null;
     const payWidths = hasAuto
-      ? [13, 24, 15, 14, 11, 16, 14, 14, 9, 10, 18, 17, 13, 15, 19]
-      : [13, 24, 15, 14, 11, 9, 10, 18, 17, 13, 15, 19];
+      ? [13, 24, 15, 14, 11, 16, 14, 14, 9, 10, 18, 17, 13, 20, 19]
+      : [13, 24, 15, 14, 11, 9, 10, 18, 17, 13, 20, 19];
 
     downloadXlsx(fname, [
       {
@@ -4869,6 +4985,29 @@
     });
 
     $("btn-save-staff").addEventListener("click", submitSaveStaff);
+    if ($("btn-open-bank-picker")) $("btn-open-bank-picker").addEventListener("click", openBankPickerModal);
+    if ($("btn-clear-bank")) {
+      $("btn-clear-bank").addEventListener("click", function () {
+        renderSelectedBankTrigger("");
+      });
+    }
+    if ($("bank-search-input")) {
+      $("bank-search-input").addEventListener("input", function () {
+        renderBankGrid($("bank-search-input").value);
+      });
+    }
+    if ($("bank-grid")) {
+      $("bank-grid").addEventListener("error", handleBankLogoError, true);
+      $("bank-grid").addEventListener("click", function (ev) {
+        const tile = ev.target.closest("[data-bank-bin]");
+        if (!tile) return;
+        renderSelectedBankTrigger(tile.getAttribute("data-bank-bin"));
+        closeModal("modal-bank-picker");
+      });
+    }
+    if ($("stf-bank-logo")) {
+      $("stf-bank-logo").addEventListener("error", handleBankLogoError, true);
+    }
     $("btn-open-replace-card").addEventListener("click", openReplaceCardModal);
     if ($("btn-reclaim-card")) $("btn-reclaim-card").addEventListener("click", reclaimStaffCard);
     if ($("stf-status")) {
@@ -5246,7 +5385,7 @@
     applyThemePref(savedTheme);
     setSettingsDirty(false);
     initIosPwaHint();
-    populateBankSelect();
+    renderSelectedBankTrigger("");
     bindEvents();
 
     // Step 1: Check QR #cfg=... and IMMEDIATELY strip hash before any network call
