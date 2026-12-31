@@ -152,6 +152,9 @@
     lightboxEventId: "",
     payslipUid: "",
     payerLaunchAfterPick: false,
+    empMode: null,
+    empQrLink: "",
+    empQrStaffName: "",
     editingStaffUid: "",
     pendingAvatarB64: null,
     pendingStoreLogoB64: undefined,
@@ -737,13 +740,316 @@
     }
   }
 
+  // ==================== EMPLOYEE READ-ONLY PORTAL (#emp=...) ====================
+  function extractEmpHash() {
+    const hash = String(window.location.hash || "");
+    if (!hash) return null;
+    const m = /(?:^#|&)emp=([^&]+)/.exec(hash);
+    if (!m) return null;
+    // Intentionally DO NOT strip #emp=... so employees can refresh, bookmark, or add to Home Screen
+    try {
+      const decoded = decodeBase64Flexible(m[1]);
+      const parts = decoded.split("|");
+      if (parts.length < 3) {
+        return { error: "Link xem c\u00f4ng kh\u00f4ng \u0111\u00fang \u0111\u1ecbnh d\u1ea1ng. H\u00e3y xin l\u1ea1i link t\u1eeb qu\u1ea3n l\u00fd." };
+      }
+      const url = String(parts[0] || "").trim();
+      const uid = cleanUid(parts[1]);
+      const token = String(parts.slice(2).join("|") || "").trim();
+      if (!isValidHttpUrl(url) || !uid || token.length < 16) {
+        return { error: "Link xem c\u00f4ng kh\u00f4ng h\u1ee3p l\u1ec7 ho\u1eb7c b\u1ecb thi\u1ebfu m\u00e3 x\u00e1c th\u1ef1c." };
+      }
+      return { url: url, uid: uid, token: token };
+    } catch (err) {
+      return { error: "Kh\u00f4ng \u0111\u1ecdc \u0111\u01b0\u1ee3c link xem c\u00f4ng. Vui l\u00f2ng m\u1edf l\u1ea1i link t\u1eeb Zalo." };
+    }
+  }
+
+  function buildEmpPortalLink(uid, token) {
+    return getSafeReturnUrl() + "#emp=" + encodeBase64UrlUtf8(state.url + "|" + cleanUid(uid) + "|" + String(token || "").trim());
+  }
+
+  async function callEmployeeApi(empUrl, uid, token) {
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 15000);
+    try {
+      const resp = await fetch(empUrl, {
+        method: "POST",
+        credentials: "omit",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ rpc: "appGetEmployeeView", uid: uid, token: token }),
+        signal: controller.signal
+      });
+      const text = await resp.text();
+      if (!text) return { ok: false, code: "EMPTY_RESPONSE", message: "M\u00e1y ch\u1ee7 kh\u00f4ng ph\u1ea3n h\u1ed3i." };
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (e) {
+        return { ok: false, code: "BAD_JSON", message: "Ph\u1ea3n h\u1ed3i t\u1eeb m\u00e1y ch\u1ee7 kh\u00f4ng h\u1ee3p l\u1ec7." };
+      }
+      if (!parsed || typeof parsed !== "object") {
+        return { ok: false, code: "BAD_JSON", message: "Ph\u1ea3n h\u1ed3i r\u1ed7ng." };
+      }
+      if (parsed.ok) return { ok: true, data: parsed.data || {} };
+      return { ok: false, code: parsed.code || "ERROR", message: parsed.message || "Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c d\u1eef li\u1ec7u." };
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        return { ok: false, code: "TIMEOUT", message: "M\u1ea1ng ch\u1eadm, vui l\u00f2ng b\u1ea5m Th\u1eed l\u1ea1i." };
+      }
+      return { ok: false, code: "NETWORK_ERROR", message: "Kh\u00f4ng k\u1ebft n\u1ed1i \u0111\u01b0\u1ee3c m\u1ea1ng. Vui l\u00f2ng ki\u1ec3m tra Wi-Fi/4G." };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function showEmployeePortalView() {
+    stopAutoSync();
+    const splashView = $("view-splash");
+    const authView = $("view-auth");
+    const appShell = $("app-shell");
+    const empView = $("view-emp");
+    if (splashView) splashView.hidden = true;
+    if (authView) authView.hidden = true;
+    if (appShell) appShell.hidden = true;
+    if (empView) empView.hidden = false;
+  }
+
+  function renderEmployeePortalError(msg) {
+    const errCard = $("emp-error-card");
+    const errMsg = $("emp-error-msg");
+    const content = $("emp-content");
+    if (content) content.hidden = true;
+    if (errCard) errCard.hidden = false;
+    if (errMsg) errMsg.textContent = msg || "Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c d\u1eef li\u1ec7u c\u00f4ng.";
+  }
+
+  function renderEmployeePortal(data) {
+    const errCard = $("emp-error-card");
+    const content = $("emp-content");
+    if (errCard) errCard.hidden = true;
+    if (content) content.hidden = false;
+
+    const storeName = data.storeName || "5B Ch\u1ea5m C\u00f4ng";
+    if ($("emp-store-name")) $("emp-store-name").textContent = storeName;
+    if ($("emp-period-label")) $("emp-period-label").textContent = "K\u1ef3 " + (data.periodLabel || "");
+    const avBox = $("emp-store-avatar");
+    if (avBox) {
+      if (data.storeLogo) {
+        avBox.innerHTML = '<img src="' + escHtml(data.storeLogo) + '" alt="Logo">';
+      } else {
+        avBox.textContent = getInitials(storeName) || "5B";
+      }
+    }
+
+    const emp = data.employee || {};
+    const sum = data.summary || {};
+    const showPay = Boolean(data.showPay);
+    const missing = Number(sum.missingCount) || 0;
+    const late = Number(sum.lateCount) || 0;
+
+    const alertEl = $("emp-alert-banner");
+    if (alertEl) {
+      if (missing > 0) {
+        alertEl.hidden = false;
+        alertEl.textContent = "B\u1ea1n \u0111ang c\u00f3 " + missing + " l\u01b0\u1ee3t thi\u1ebfu qu\u1eb9t th\u1ebb v\u00e0o/ra trong k\u1ef3. H\u00e3y nh\u1eafn qu\u1ea3n l\u00fd b\u1ed5 sung s\u1edbm \u0111\u1ec3 \u0111\u1ee7 gi\u1edd c\u00f4ng nh\u00e9.";
+      } else {
+        alertEl.hidden = true;
+        alertEl.textContent = "";
+      }
+    }
+
+    const sumCard = $("emp-summary-card");
+    if (sumCard) {
+      let payHtml = "";
+      if (showPay) {
+        let extraRows = "";
+        if ((Number(sum.otPay) || 0) > 0) {
+          extraRows += '<div class="emp-pay-row"><span>T\u0103ng ca OT (' + escHtml(formatHours(sum.otHours)) + ')</span><strong style="color:var(--ok-fg)">+' + escHtml(formatVnd(sum.otPay)) + "</strong></div>";
+        }
+        if ((Number(sum.holidayPay) || 0) > 0) {
+          extraRows += '<div class="emp-pay-row"><span>Ph\u1ee5 tr\u1ed9i CN/L\u1ec5 (' + escHtml(formatHours(sum.holidayHours)) + ')</span><strong style="color:var(--ok-fg)">+' + escHtml(formatVnd(sum.holidayPay)) + "</strong></div>";
+        }
+        if ((Number(sum.autoLatePen) || 0) > 0) {
+          extraRows += '<div class="emp-pay-row"><span>Ph\u1ea1t \u0111i tr\u1ec5 t\u1ef1 \u0111\u1ed9ng</span><strong style="color:var(--danger-fg)">-' + escHtml(formatVnd(sum.autoLatePen)) + "</strong></div>";
+        }
+        payHtml =
+          '<div class="emp-pay-rows">' +
+            '<div class="emp-pay-row"><span>\u0110\u01a1n gi\u00e1 gi\u1edd</span><strong>' + escHtml(formatVnd(sum.wage || 0)) + "/h</strong></div>" +
+            '<div class="emp-pay-row"><span>L\u01b0\u01a1ng c\u01a1 b\u1ea3n</span><strong>' + escHtml(formatVnd(sum.basePay || 0)) + "</strong></div>" +
+            extraRows +
+            '<div class="emp-pay-row"><span>Th\u01b0\u1edfng / Ph\u1ea1t / \u1ee8ng</span><strong>' + escHtml(formatSignedVnd(sum.adjTotal || 0)) + "</strong></div>" +
+            '<div class="emp-pay-total">' +
+              '<span class="emp-pay-total-lbl">Th\u1ef1c l\u00e3nh t\u1ea1m t\u00ednh</span>' +
+              '<span class="emp-pay-total-val tabular">' + escHtml(formatVnd(sum.netPay || 0)) + "</span>" +
+            "</div>" +
+          "</div>";
+      } else {
+        payHtml = '<div class="emp-privacy-note">Qu\u1ea3n l\u00fd \u0111ang \u1ea9n m\u1ee9c l\u01b0\u01a1ng tr\u00ean trang n\u00e0y \u2014 ch\u1ec9 hi\u1ec3n th\u1ecb gi\u1edd c\u00f4ng &amp; l\u1ecbch s\u1eed ch\u1ea5m c\u00f4ng.</div>';
+      }
+
+      const paidPill = showPay
+        ? ('<span class="pill ' + (sum.paid ? "pill-ok" : "pill-neutral") + '">' + (sum.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3") + "</span>")
+        : '<span class="pill pill-neutral">Ch\u1ec9 xem</span>';
+
+      sumCard.innerHTML =
+        '<div class="emp-sum-head">' +
+          "<div>" +
+            '<h2 class="emp-emp-name">' + escHtml(emp.name || emp.uid || "Nh\u00e2n vi\u00ean") + "</h2>" +
+            '<div class="emp-emp-sub">' + escHtml((emp.role || "Nh\u00e2n vi\u00ean") + " \u2022 " + (emp.shiftStd || "Linh ho\u1ea1t")) + "</div>" +
+          "</div>" +
+          paidPill +
+        "</div>" +
+        '<div class="emp-stat-grid">' +
+          '<div class="emp-stat-tile"><div class="emp-stat-val tabular">' + escHtml(formatHours(sum.hours || 0)) + '</div><div class="emp-stat-lbl">T\u1ed5ng gi\u1edd</div></div>' +
+          '<div class="emp-stat-tile"><div class="emp-stat-val tabular" style="' + (late > 0 ? "color:var(--warn-fg)" : "") + '">' + escHtml(String(late)) + '</div><div class="emp-stat-lbl">\u0110i tr\u1ec5</div></div>' +
+          '<div class="emp-stat-tile"><div class="emp-stat-val tabular" style="' + (missing > 0 ? "color:var(--danger-fg)" : "") + '">' + escHtml(String(missing)) + '</div><div class="emp-stat-lbl">Thi\u1ebfu qu\u1eb9t</div></div>' +
+        "</div>" +
+        payHtml;
+    }
+
+    const adjSection = $("emp-adj-section");
+    const adjList = $("emp-adj-list");
+    const adjs = Array.isArray(data.adjustments) ? data.adjustments : [];
+    if (adjSection && adjList) {
+      if (showPay && adjs.length > 0) {
+        adjSection.hidden = false;
+        let aHtml = "";
+        for (let i = 0; i < adjs.length; i++) {
+          const a = adjs[i];
+          const amt = Number(a.amount) || 0;
+          aHtml += '<div class="emp-log-item">' +
+            '<div class="emp-log-top">' +
+              "<strong>" + escHtml(a.type || "Kh\u00e1c") + "</strong>" +
+              '<strong class="tabular" style="color:' + (amt >= 0 ? "var(--ok-fg)" : "var(--danger-fg)") + '">' + escHtml(formatSignedVnd(amt)) + "</strong>" +
+            "</div>" +
+            '<div class="emp-log-sub"><span>' + escHtml(formatDisplayDate(a.date)) + "</span>" + (a.note ? ("<span>\u2022 " + escHtml(a.note) + "</span>") : "") + "</div>" +
+          "</div>";
+        }
+        adjList.innerHTML = aHtml;
+      } else {
+        adjSection.hidden = true;
+        adjList.innerHTML = "";
+      }
+    }
+
+    const logsEl = $("emp-logs-list");
+    if (logsEl) {
+      const logs = Array.isArray(data.logs) ? data.logs : [];
+      if (logs.length === 0) {
+        logsEl.innerHTML = '<div class="emp-empty-box">Ch\u01b0a c\u00f3 l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0o trong k\u1ef3 n\u00e0y.</div>';
+      } else {
+        let lHtml = "";
+        for (let i = 0; i < logs.length; i++) {
+          const lg = logs[i];
+          const isOut = String(lg.type || "").indexOf("Ra") !== -1;
+          const badgeCls = isOut ? "pill-neutral" : "pill-ok";
+          const hrsText = lg.hours > 0 ? (" \u2022 " + formatHours(lg.hours)) : "";
+          const lateText = lg.lateMin > 0 ? (" \u2022 Tr\u1ec5 " + lg.lateMin + "p") : "";
+          const editTag = lg.edited ? '<span class="pill pill-warn">\u0110\u00e3 s\u1eeda gi\u1edd</span>' : "";
+          const estTag = lg.estimatedTime ? '<span class="pill pill-warn">Gi\u1edd \u01b0\u1edbc t\u00ednh</span>' : "";
+          lHtml += '<div class="emp-log-item">' +
+            '<div class="emp-log-top">' +
+              '<span class="emp-log-time tabular">' + escHtml((lg.dateDisplay || "") + " \u2022 " + (lg.timeDisplay || "")) + "</span>" +
+              '<span class="pill ' + badgeCls + '">' + escHtml(lg.type || "Qu\u1eb9t") + "</span>" +
+            "</div>" +
+            '<div class="emp-log-sub">' +
+              (lg.shift ? ("<span>" + escHtml(lg.shift) + "</span>") : "") +
+              "<span>" + escHtml((lg.status || "") + hrsText + lateText) + "</span>" +
+              editTag + estTag +
+            "</div>" +
+            (lg.note ? ('<div class="emp-log-note">' + escHtml(lg.note) + "</div>") : "") +
+          "</div>";
+        }
+        logsEl.innerHTML = lHtml;
+      }
+    }
+  }
+
+  async function loadEmployeePortal() {
+    if (!state.empMode || !state.empMode.url) return;
+    const btnRefresh = $("btn-emp-refresh");
+    const btnRetry = $("btn-emp-retry");
+    setBtnLoading(btnRefresh, true);
+    setBtnLoading(btnRetry, true);
+    const res = await callEmployeeApi(state.empMode.url, state.empMode.uid, state.empMode.token);
+    setBtnLoading(btnRefresh, false);
+    setBtnLoading(btnRetry, false);
+    if (!res.ok) {
+      renderEmployeePortalError(res.message);
+      return;
+    }
+    renderEmployeePortal(res.data || {});
+  }
+
+  async function fetchEmployeeLink(uid, rotate, btn) {
+    const clean = cleanUid(uid);
+    if (!clean) return "";
+    if (state.busy.has("emp_tok_" + clean)) return "";
+    state.busy.add("emp_tok_" + clean);
+    setBtnLoading(btn, true);
+    const res = await callApi("appGetEmployeeToken", { uid: clean, rotate: Boolean(rotate) });
+    setBtnLoading(btn, false);
+    state.busy.delete("emp_tok_" + clean);
+    if (!res.ok || !res.data || !res.data.token) {
+      showToast(res.message || "Kh\u00f4ng t\u1ea1o \u0111\u01b0\u1ee3c link xem c\u00f4ng.", "err");
+      return "";
+    }
+    return buildEmpPortalLink(clean, res.data.token);
+  }
+
+  async function shareEmployeeLink(staffName, link) {
+    if (!link) return;
+    const storeName = (state.dashboard && state.dashboard.settings && state.dashboard.settings.storeName)
+      ? state.dashboard.settings.storeName
+      : "5B Ch\u1ea5m C\u00f4ng";
+    const text = "Link xem gi\u1edd c\u00f4ng & l\u01b0\u01a1ng c\u1ee7a " + (staffName || "b\u1ea1n") + " t\u1ea1i " + storeName + " (kh\u00f4ng c\u1ea7n c\u00e0i app):";
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: storeName + " - Xem c\u00f4ng", text: text, url: link });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    const ok = await copyTextSafe(text + "\n" + link);
+    showToast(ok ? "\u0110\u00e3 ch\u00e9p link \u0111\u1ec3 d\u00e1n g\u1eedi Zalo cho nh\u00e2n vi\u00ean." : "Kh\u00f4ng ch\u00e9p \u0111\u01b0\u1ee3c link.", ok ? "ok" : "err");
+  }
+
+  async function openEmployeeQrModal(uid, staffName, btn) {
+    const link = await fetchEmployeeLink(uid, false, btn);
+    if (!link) return;
+    state.empQrLink = link;
+    state.empQrStaffName = staffName || uid;
+    const subEl = $("emp-qr-sub");
+    if (subEl) {
+      subEl.textContent = "\u0110\u01b0a " + state.empQrStaffName + " qu\u00e9t b\u1eb1ng camera \u0111i\u1ec7n tho\u1ea1i \u0111\u1ec3 xem gi\u1edd c\u00f4ng & l\u01b0\u01a1ng c\u1ee7a ri\u00eang m\u00ecnh.";
+    }
+    const qrBox = $("emp-qr-svg");
+    if (qrBox) {
+      try { qrBox.innerHTML = renderQrSvg(link, 2); } catch (e) { qrBox.innerHTML = ""; }
+    }
+    openModal("modal-emp-qr");
+  }
+
+  async function rotateEmployeeLink(uid, btn) {
+    const clean = cleanUid(uid);
+    if (!clean) return;
+    if (!window.confirm("\u0110\u1ed5i link xem c\u00f4ng m\u1edbi? Link c\u0169 \u0111\u00e3 g\u1eedi cho nh\u00e2n vi\u00ean s\u1ebd b\u1ecb h\u1ee7y ngay l\u1eadp t\u1ee9c.")) return;
+    const link = await fetchEmployeeLink(clean, true, btn);
+    if (!link) return;
+    state.empQrLink = link;
+    showToast("\u0110\u00e3 t\u1ea1o link m\u1edbi (link c\u0169 \u0111\u00e3 b\u1ecb v\u00f4 hi\u1ec7u h\u00f3a).", "ok");
+    await shareEmployeeLink($("stf-name") ? $("stf-name").value.trim() : clean, link);
+  }
+
   // ==================== VIEW / AUTH SWITCHING ====================
   function showSplash(statusText) {
     const splashView = $("view-splash");
     const authView = $("view-auth");
+    const empView = $("view-emp");
     const appShell = $("app-shell");
     if (splashView) splashView.hidden = false;
     if (authView) authView.hidden = true;
+    if (empView) empView.hidden = true;
     if (appShell) appShell.hidden = true;
     const stEl = $("splash-status");
     if (stEl && statusText) stEl.textContent = statusText;
@@ -753,9 +1059,11 @@
     stopAutoSync();
     const splashView = $("view-splash");
     const authView = $("view-auth");
+    const empView = $("view-emp");
     const appShell = $("app-shell");
     if (splashView) splashView.hidden = true;
     if (authView) authView.hidden = false;
+    if (empView) empView.hidden = true;
     if (appShell) appShell.hidden = true;
     const errEl = $("auth-error");
     if (errEl) errEl.textContent = errMsg || "";
@@ -810,9 +1118,11 @@
   function showAppShell() {
     const splashView = $("view-splash");
     const authView = $("view-auth");
+    const empView = $("view-emp");
     const appShell = $("app-shell");
     if (splashView) splashView.hidden = true;
     if (authView) authView.hidden = true;
+    if (empView) empView.hidden = true;
     if (appShell) appShell.hidden = false;
     const errEl = $("auth-error");
     if (errEl) errEl.textContent = "";
@@ -2189,14 +2499,14 @@
       }
     }
 
-    // Offline NAPAS 247 / EMVCo VietQR Frame + 1-Tap Bank App Deeplink
+    // Offline NAPAS 247 / EMVCo VietQR Frame (compact2 style) + 1-Tap Bank App Deeplink
     const qrBox = $("ps-qr-box");
     const payReady = $("ps-pay-ready");
     const qrSvgBox = $("ps-vietqr-svg");
+    const qrBankLogoEl = $("ps-qr-bank-logo");
     const qrAmountEl = $("ps-qr-amount");
     const qrRecipientEl = $("ps-qr-recipient");
     const qrMetaEl = $("ps-qr-meta");
-    const qrNoteLineEl = $("ps-qr-note-line");
     const qrEmptyNote = $("ps-qr-empty-note");
     const openBankLbl = $("ps-open-bank-label");
     const payerHintEl = $("ps-payer-hint");
@@ -2214,10 +2524,13 @@
         } catch (err) {
           qrSvgBox.innerHTML = "";
         }
-        if (qrAmountEl) qrAmountEl.textContent = formatVnd(ctx.netPay);
+        if (qrBankLogoEl) {
+          const destBank = BANK_BY_BIN[ctx.bin] || { code: ctx.bin, short: ctx.bankLabel, color: "#1A3C8B" };
+          qrBankLogoEl.innerHTML = bankLogoHtml(destBank);
+        }
         if (qrRecipientEl) qrRecipientEl.textContent = String(ctx.item.name || ctx.item.uid);
-        if (qrMetaEl) qrMetaEl.textContent = ctx.bankLabel + " \u2022 " + ctx.acc;
-        if (qrNoteLineEl) qrNoteLineEl.textContent = ctx.info ? ("ND: " + ctx.info) : "";
+        if (qrMetaEl) qrMetaEl.textContent = ctx.acc;
+        if (qrAmountEl) qrAmountEl.textContent = "S\u1ed1 ti\u1ec1n: " + formatVnd(ctx.netPay).replace(/\u0111$/, "VN\u0110");
         const savedPayer = getSavedPayerApp();
         if (openBankLbl) {
           if (savedPayer && savedPayer.autofill) {
@@ -2234,20 +2547,20 @@
             payerHintEl.textContent = "";
           } else if (savedPayer) {
             payerHintEl.hidden = false;
-            payerHintEl.textContent = "Ng\u00e2n h\u00e0ng n\u00e0y ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 d\u00f9ng G\u1eedi \u1ea3nh QR ho\u1eb7c L\u01b0u \u1ea3nh QR \u0111\u1ec3 qu\u00e9t nhanh.";
+            payerHintEl.textContent = "Ng\u00e2n h\u00e0ng n\u00e0y ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 d\u00f9ng L\u01b0u \u1ea3nh QR \u0111\u1ec3 qu\u00e9t nhanh.";
           } else {
             payerHintEl.hidden = false;
-            payerHintEl.textContent = "T\u1ef1 \u0111i\u1ec1n s\u1eb5n cho MB, VietinBank, BIDV, ACB, OCB. Ng\u00e2n h\u00e0ng kh\u00e1c d\u00f9ng G\u1eedi / L\u01b0u \u1ea3nh QR.";
+            payerHintEl.textContent = "T\u1ef1 \u0111i\u1ec1n s\u1eb5n cho MB, VietinBank, BIDV, ACB, OCB. Ng\u00e2n h\u00e0ng kh\u00e1c d\u00f9ng L\u01b0u \u1ea3nh QR.";
           }
         }
         if (changePayerBtn) changePayerBtn.hidden = !savedPayer;
       } else {
         payReady.hidden = true;
         qrSvgBox.innerHTML = "";
+        if (qrBankLogoEl) qrBankLogoEl.innerHTML = "";
         if (qrAmountEl) qrAmountEl.textContent = "";
         if (qrRecipientEl) qrRecipientEl.textContent = "";
         if (qrMetaEl) qrMetaEl.textContent = "";
-        if (qrNoteLineEl) qrNoteLineEl.textContent = "";
         if (payerHintEl) {
           payerHintEl.hidden = true;
           payerHintEl.textContent = "";
@@ -2405,7 +2718,7 @@
     const url = buildVietQrDeeplink(payerAppId, ctx);
     if (payer && !payer.autofill) {
       copyTextSafe(ctx.acc);
-      showToast(payer.short + " ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 \u0111\u00e3 ch\u00e9p s\u1eb5n STK, ho\u1eb7c d\u00f9ng G\u1eedi/L\u01b0u \u1ea3nh QR.", "info");
+      showToast(payer.short + " ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 \u0111\u00e3 ch\u00e9p s\u1eb5n STK, ho\u1eb7c d\u00f9ng L\u01b0u \u1ea3nh QR.", "info");
       setTimeout(function () {
         window.location.href = url;
       }, 250);
@@ -2450,112 +2763,82 @@
 
   function buildPayslipQrCanvas(ctx) {
     const qr = generateQrMatrix(ctx.qrPayload);
-    const w = 540;
-    const h = 740;
+    const w = 460;
+    const h = 600;
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
     const c = canvas.getContext("2d");
 
-    // Outer white frame
-    c.fillStyle = "#F8FAFC";
+    // Pure white card (compact2 style)
+    c.fillStyle = "#FFFFFF";
     c.fillRect(0, 0, w, h);
 
-    const cx = 24;
-    const cy = 24;
-    const cw = w - 48;
-    const ch = h - 48;
+    canvasRoundRectPath(c, 12, 12, w - 24, h - 24, 18);
+    c.lineWidth = 1.5;
+    c.strokeStyle = "#E2E8F0";
+    c.stroke();
+
+    // Top VIETQR mark: stylized red chevron V + red IET + navy QR
+    c.save();
+    c.font = "800 28px Arial, sans-serif";
+    c.textBaseline = "middle";
+    const ietW = c.measureText("IET").width;
+    const qrW = c.measureText("QR").width;
+    const vW = 30;
+    const totalMarkW = vW + ietW + qrW;
+    const startX = Math.floor((w - totalMarkW) / 2);
+    const topY = 58;
 
     c.save();
-    canvasRoundRectPath(c, cx, cy, cw, ch, 26);
-    c.fillStyle = "#FFFFFF";
+    c.translate(startX - 2, topY - 14);
+    c.scale(1.12, 1.12);
+    c.fillStyle = "#D71920";
+    c.beginPath();
+    c.moveTo(2, 2);
+    c.lineTo(8.4, 2);
+    c.lineTo(14, 13.4);
+    c.lineTo(19.6, 2);
+    c.lineTo(26, 2);
+    c.lineTo(16.3, 20.5);
+    c.quadraticCurveTo(14, 23, 11.7, 20.5);
+    c.closePath();
     c.fill();
-    c.lineWidth = 2;
-    c.strokeStyle = "#DBEAFE";
-    c.stroke();
-    c.clip();
+    c.fillStyle = "#B91C1C";
+    c.beginPath();
+    c.moveTo(9.7, 2);
+    c.lineTo(13.9, 2);
+    c.lineTo(14, 6.6);
+    c.closePath();
+    c.fill();
+    c.restore();
 
-    // Header gradient bar
-    const grad = c.createLinearGradient(cx, cy, cx + cw, cy);
-    grad.addColorStop(0, "#EFF6FF");
-    grad.addColorStop(0.6, "#FFFFFF");
-    grad.addColorStop(1, "#FFF1F2");
-    c.fillStyle = grad;
-    c.fillRect(cx, cy, cw, 74);
-    c.fillStyle = "#E2E8F0";
-    c.fillRect(cx, cy + 73, cw, 1.5);
-
-    // VietQR wordmark
-    c.textBaseline = "middle";
     c.textAlign = "left";
-    c.font = "800 28px Arial, sans-serif";
-    c.fillStyle = "#0F2D6B";
-    c.fillText("Viet", cx + 28, cy + 38);
-    const vietW = c.measureText("Viet").width;
-    c.fillStyle = "#E11D48";
-    c.fillText("QR", cx + 28 + vietW, cy + 38);
+    c.fillStyle = "#D71920";
+    c.fillText("IET", startX + vW, topY);
+    c.fillStyle = "#1A3C8B";
+    c.fillText("QR", startX + vW + ietW, topY);
+    c.restore();
 
-    // NAPAS 247 badge
-    const bw = 114;
-    const bh = 30;
-    const bx = cx + cw - bw - 26;
-    const by = cy + 22;
-    canvasRoundRectPath(c, bx, by, bw, bh, 15);
-    c.fillStyle = "#E0F2FE";
-    c.fill();
-    c.font = "700 13px Arial, sans-serif";
-    c.fillStyle = "#0369A1";
-    c.textAlign = "center";
-    c.fillText("NAPAS 247", bx + bw / 2, by + bh / 2 + 0.5);
-
-    // QR stage + corner brackets
-    const quiet = 3;
+    // Crisp #1E3A8A rectangle around QR matrix
+    const quiet = 2;
     const totalMods = qr.size + quiet * 2;
-    const stageSize = 356;
-    const scale = Math.max(4, Math.floor((stageSize - 32) / totalMods));
+    const maxQrBox = 334;
+    const scale = Math.max(4, Math.floor(maxQrBox / totalMods));
     const qrPx = totalMods * scale;
-    const sx = Math.floor((w - (qrPx + 28)) / 2);
-    const sy = cy + 104;
-    const sw = qrPx + 28;
-    const sh = qrPx + 28;
+    const boxPad = 10;
+    const boxSize = qrPx + boxPad * 2;
+    const bx = Math.floor((w - boxSize) / 2);
+    const by = 92;
 
-    const br = 24;
-    c.lineWidth = 5;
-    c.lineCap = "round";
-    // Top-left (navy)
-    c.strokeStyle = "#0F2D6B";
-    c.beginPath();
-    c.moveTo(sx, sy + br);
-    c.lineTo(sx, sy + 10);
-    c.quadraticCurveTo(sx, sy, sx + 10, sy);
-    c.lineTo(sx + br, sy);
-    c.stroke();
-    // Bottom-right (navy)
-    c.beginPath();
-    c.moveTo(sx + sw, sy + sh - br);
-    c.lineTo(sx + sw, sy + sh - 10);
-    c.quadraticCurveTo(sx + sw, sy + sh, sx + sw - 10, sy + sh);
-    c.lineTo(sx + sw - br, sy + sh);
-    c.stroke();
-    // Top-right (crimson)
-    c.strokeStyle = "#E11D48";
-    c.beginPath();
-    c.moveTo(sx + sw - br, sy);
-    c.lineTo(sx + sw - 10, sy);
-    c.quadraticCurveTo(sx + sw, sy, sx + sw, sy + 10);
-    c.lineTo(sx + sw, sy + br);
-    c.stroke();
-    // Bottom-left (crimson)
-    c.beginPath();
-    c.moveTo(sx, sy + sh - br);
-    c.lineTo(sx, sy + sh - 10);
-    c.quadraticCurveTo(sx, sy + sh, sx + 10, sy + sh);
-    c.lineTo(sx + br, sy + sh);
-    c.stroke();
+    c.fillStyle = "#FFFFFF";
+    c.fillRect(bx, by, boxSize, boxSize);
+    c.lineWidth = 2;
+    c.strokeStyle = "#1E3A8A";
+    c.strokeRect(bx, by, boxSize, boxSize);
 
-    // QR modules
-    const qx = sx + 14;
-    const qy = sy + 14;
+    const qx = bx + boxPad;
+    const qy = by + boxPad;
     c.fillStyle = "#0F172A";
     for (let r = 0; r < qr.size; r++) {
       for (let col = 0; col < qr.size; col++) {
@@ -2565,49 +2848,60 @@
       }
     }
 
-    // Info block
-    let ty = sy + sh + 42;
+    // Co-brand row: napas 247 | BANK_CODE
+    const destBank = BANK_BY_BIN[ctx.bin];
+    const bankShortCode = destBank ? String(destBank.code || destBank.short || "") : ctx.bin;
+    const bankColor = destBank && destBank.color ? destBank.color : "#1A3C8B";
+    const rowY = by + boxSize + 34;
+
+    c.save();
+    c.textBaseline = "middle";
+    c.textAlign = "left";
+    c.font = "italic 800 22px Arial, sans-serif";
+    const napasW = c.measureText("napas").width;
+    c.font = "italic 800 20px Arial, sans-serif";
+    const n247W = c.measureText("247").width;
+    const sepGap = 16;
+    c.font = "800 20px Arial, sans-serif";
+    const codeW = c.measureText(bankShortCode).width;
+    const rowW = napasW + 4 + n247W + sepGap + 1.5 + sepGap + codeW;
+    let rx = Math.floor((w - rowW) / 2);
+
+    c.font = "italic 800 22px Arial, sans-serif";
+    c.fillStyle = "#1A3C8B";
+    c.fillText("napas", rx, rowY);
+    rx += napasW + 4;
+    c.font = "italic 800 20px Arial, sans-serif";
+    c.fillStyle = "#009FE3";
+    c.fillText("247", rx, rowY);
+    rx += n247W + sepGap;
+
+    c.fillStyle = "#CBD5E1";
+    c.fillRect(rx, rowY - 12, 1.5, 24);
+    rx += 1.5 + sepGap;
+
+    c.font = "800 20px Arial, sans-serif";
+    c.fillStyle = bankColor;
+    c.fillText(bankShortCode, rx, rowY);
+    c.restore();
+
+    // Understated bottom info (compact2 style)
+    let ty = rowY + 38;
     c.textAlign = "center";
     c.textBaseline = "alphabetic";
-    c.fillStyle = "#1D4ED8";
-    c.font = "800 32px Arial, sans-serif";
-    c.fillText(formatVnd(ctx.netPay), w / 2, ty);
+    c.fillStyle = "#334155";
+    c.font = "600 16px Arial, sans-serif";
+    c.fillText(String(ctx.item.name || ctx.item.uid).toUpperCase().slice(0, 36), w / 2, ty);
 
-    ty += 34;
-    c.fillStyle = "#0F172A";
-    c.font = "700 20px Arial, sans-serif";
-    c.fillText(String(ctx.item.name || ctx.item.uid).toUpperCase().slice(0, 34), w / 2, ty);
-
-    ty += 28;
-    c.fillStyle = "#475569";
-    c.font = "600 17px Arial, sans-serif";
-    c.fillText(ctx.bankLabel + " \u2022 " + ctx.acc, w / 2, ty);
-
-    if (ctx.info) {
-      ty += 25;
-      c.fillStyle = "#64748B";
-      c.font = "15px Arial, sans-serif";
-      c.fillText(("ND: " + ctx.info).slice(0, 48), w / 2, ty);
-    }
-
-    // Footer bar
-    const fy = cy + ch - 48;
-    c.fillStyle = "#F8FAFC";
-    c.fillRect(cx, fy, cw, 48);
-    c.strokeStyle = "#E2E8F0";
-    c.lineWidth = 1.5;
-    c.setLineDash([6, 5]);
-    c.beginPath();
-    c.moveTo(cx, fy);
-    c.lineTo(cx + cw, fy);
-    c.stroke();
-    c.setLineDash([]);
-
+    ty += 24;
     c.fillStyle = "#64748B";
-    c.font = "600 14px Arial, sans-serif";
-    c.textBaseline = "middle";
-    c.fillText("Qu\u00e9t b\u1eb1ng m\u1ecdi App ng\u00e2n h\u00e0ng t\u1ea1i Vi\u1ec7t Nam", w / 2, fy + 24);
-    c.restore();
+    c.font = "500 15px Arial, sans-serif";
+    c.fillText(ctx.acc, w / 2, ty);
+
+    ty += 26;
+    c.fillStyle = "#334155";
+    c.font = "600 16px Arial, sans-serif";
+    c.fillText("S\u1ed1 ti\u1ec1n: " + formatVnd(ctx.netPay).replace(/\u0111$/, "VN\u0110"), w / 2, ty);
 
     return canvas;
   }
@@ -2627,33 +2921,6 @@
       showToast("\u0110\u00e3 l\u01b0u \u1ea3nh m\u00e3 VietQR v\u1ec1 m\u00e1y.", "ok");
     } catch (err) {
       showToast("Kh\u00f4ng t\u1ea1o \u0111\u01b0\u1ee3c \u1ea3nh QR l\u00fac n\u00e0y.", "err");
-    }
-  }
-
-  async function sharePayslipQrPng() {
-    const ctx = getActivePayslipPayContext();
-    if (!ctx) return;
-    try {
-      const canvas = buildPayslipQrCanvas(ctx);
-      const fileName = "VietQR_Luong_" + slugFilePart(ctx.item.name || ctx.item.uid) + ".png";
-      const blob = await new Promise(function (resolve) {
-        canvas.toBlob(resolve, "image/png");
-      });
-      if (!blob) throw new Error("blob_failed");
-      const file = (typeof File === "function") ? new File([blob], fileName, { type: "image/png" }) : null;
-      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: "VietQR - " + (ctx.item.name || ctx.item.uid),
-          text: formatVnd(ctx.netPay) + " - " + ctx.bankLabel + " " + ctx.acc
-        });
-        return;
-      }
-      downloadPayslipQrPng();
-      showToast("Tr\u00ecnh duy\u1ec7t n\u00e0y ch\u01b0a h\u1ed7 tr\u1ee3 chia s\u1ebb tr\u1ef1c ti\u1ebfp \u2014 \u0111\u00e3 t\u1ea3i \u1ea3nh VietQR v\u1ec1 m\u00e1y.", "info");
-    } catch (err) {
-      if (err && err.name === "AbortError") return;
-      showToast("Kh\u00f4ng chia s\u1ebb \u0111\u01b0\u1ee3c \u1ea3nh QR l\u00fac n\u00e0y.", "err");
     }
   }
 
@@ -2895,6 +3162,7 @@
     const repBtn = $("btn-open-replace-card");
     const reclaimBtn = $("btn-reclaim-card");
     const delBtn = $("btn-delete-staff");
+    const empBox = $("stf-emp-portal-box");
 
     if (avInput) avInput.value = "";
     if (uidEl) {
@@ -2918,6 +3186,7 @@
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = false;
       if (reclaimBtn) reclaimBtn.hidden = !(isInactive && existing.uid.indexOf("OLD_") !== 0);
+      if (empBox) empBox.hidden = !(!isInactive && existing.uid.indexOf("OLD_") !== 0);
       if (delBtn) {
         delBtn.hidden = false;
         delBtn.querySelector("span").textContent = "X\u00f3a nh\u00e2n vi\u00ean";
@@ -2944,6 +3213,7 @@
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
       if (reclaimBtn) reclaimBtn.hidden = true;
+      if (empBox) empBox.hidden = true;
       if (delBtn) {
         delBtn.hidden = false;
         delBtn.querySelector("span").textContent = "X\u00f3a th\u1ebb n\u00e0y";
@@ -2959,6 +3229,7 @@
       avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
       if (reclaimBtn) reclaimBtn.hidden = true;
+      if (empBox) empBox.hidden = true;
       if (delBtn) delBtn.hidden = true;
     }
 
@@ -3300,6 +3571,7 @@
       renderShiftsEditor();
       $("set-grace").value = String(s.graceMin !== undefined ? s.graceMin : 10);
       $("set-round").checked = Boolean(s.round1000);
+      if ($("set-emp-show-pay")) $("set-emp-show-pay").checked = (s.empShowPay !== false);
       $("set-default-wage").value = formatMoneyInputVal(s.defaultWage !== undefined ? s.defaultWage : 0);
       $("set-retention").value = String(s.retentionDays !== undefined ? s.retentionDays : 30);
       if ($("set-dup-sec")) $("set-dup-sec").value = String(s.dupSec !== undefined ? s.dupSec : 60);
@@ -3680,6 +3952,7 @@
       periodEnd: String($("set-period-end").value || "").trim(),
       dupSec: Math.min(600, Math.max(5, Math.round(dupSecRaw || 60))),
       round1000: Boolean($("set-round").checked),
+      empShowPay: $("set-emp-show-pay") ? Boolean($("set-emp-show-pay").checked) : true,
       defaultWage: parseMoneyInputVal($("set-default-wage").value),
       retentionDays: Math.max(0, Math.round(Number($("set-retention").value) || 30))
     };
@@ -5403,19 +5676,11 @@
         openPayerAppModal(false);
       });
     }
-    if ($("btn-ps-share-qr")) {
-      $("btn-ps-share-qr").addEventListener("click", sharePayslipQrPng);
-    }
     if ($("btn-ps-save-qr")) {
       $("btn-ps-save-qr").addEventListener("click", downloadPayslipQrPng);
     }
-    if ($("btn-ps-copy-acc")) {
-      $("btn-ps-copy-acc").addEventListener("click", async function () {
-        const ctx = getActivePayslipPayContext();
-        if (!ctx) return;
-        const ok = await copyTextSafe(ctx.acc);
-        showToast(ok ? ("\u0110\u00e3 ch\u00e9p STK " + ctx.acc) : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c STK.", ok ? "ok" : "err");
-      });
+    if ($("ps-qr-bank-logo")) {
+      $("ps-qr-bank-logo").addEventListener("error", handleBankLogoError, true);
     }
     if ($("payer-app-grid")) {
       $("payer-app-grid").addEventListener("error", handleBankLogoError, true);
@@ -5506,14 +5771,60 @@
       $("stf-bank-logo").addEventListener("error", handleBankLogoError, true);
     }
     $("btn-open-replace-card").addEventListener("click", openReplaceCardModal);
+    if ($("btn-stf-share-emp")) {
+      $("btn-stf-share-emp").addEventListener("click", async function () {
+        const uid = state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : "");
+        const name = $("stf-name") ? $("stf-name").value.trim() : uid;
+        const link = await fetchEmployeeLink(uid, false, $("btn-stf-share-emp"));
+        if (link) await shareEmployeeLink(name, link);
+      });
+    }
+    if ($("btn-stf-qr-emp")) {
+      $("btn-stf-qr-emp").addEventListener("click", function () {
+        const uid = state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : "");
+        const name = $("stf-name") ? $("stf-name").value.trim() : uid;
+        openEmployeeQrModal(uid, name, $("btn-stf-qr-emp"));
+      });
+    }
+    if ($("btn-stf-rotate-emp")) {
+      $("btn-stf-rotate-emp").addEventListener("click", function () {
+        const uid = state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : "");
+        rotateEmployeeLink(uid, $("btn-stf-rotate-emp"));
+      });
+    }
+    if ($("btn-emp-qr-share")) {
+      $("btn-emp-qr-share").addEventListener("click", function () {
+        shareEmployeeLink(state.empQrStaffName, state.empQrLink);
+      });
+    }
+    if ($("btn-emp-qr-copy")) {
+      $("btn-emp-qr-copy").addEventListener("click", async function () {
+        if (!state.empQrLink) return;
+        const ok = await copyTextSafe(state.empQrLink);
+        showToast(ok ? "\u0110\u00e3 ch\u00e9p link xem c\u00f4ng nh\u00e2n vi\u00ean." : "Kh\u00f4ng ch\u00e9p \u0111\u01b0\u1ee3c link.", ok ? "ok" : "err");
+      });
+    }
+    if ($("btn-emp-refresh")) {
+      $("btn-emp-refresh").addEventListener("click", loadEmployeePortal);
+    }
+    if ($("btn-emp-retry")) {
+      $("btn-emp-retry").addEventListener("click", loadEmployeePortal);
+    }
+    if ($("btn-emp-theme")) {
+      $("btn-emp-theme").addEventListener("click", function () {
+        const isDark = document.documentElement.dataset.theme === "dark";
+        applyThemePref(isDark ? "light" : "dark");
+      });
+    }
     if ($("btn-reclaim-card")) $("btn-reclaim-card").addEventListener("click", reclaimStaffCard);
     if ($("stf-status")) {
       $("stf-status").addEventListener("change", function () {
         const rc = $("btn-reclaim-card");
-        if (!rc) return;
+        const eb = $("stf-emp-portal-box");
         const isEdit = Boolean(state.editingStaffUid && state.editingStaffUid.indexOf("OLD_") !== 0);
         const isInactive = String($("stf-status").value || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
-        rc.hidden = !(isEdit && isInactive);
+        if (rc) rc.hidden = !(isEdit && isInactive);
+        if (eb) eb.hidden = !(isEdit && !isInactive);
       });
     }
     if ($("btn-delete-staff")) {
@@ -5884,6 +6195,19 @@
     initIosPwaHint();
     renderSelectedBankTrigger("");
     bindEvents();
+
+    // Step 0: Check Employee Read-Only Portal (#emp=...) — isolated from owner localStorage
+    const empHash = extractEmpHash();
+    if (empHash) {
+      showEmployeePortalView();
+      if (empHash.error) {
+        renderEmployeePortalError(empHash.error);
+        return;
+      }
+      state.empMode = empHash;
+      await loadEmployeePortal();
+      return;
+    }
 
     // Step 1: Check QR #cfg=... and IMMEDIATELY strip hash before any network call
     const qrCfg = extractAndStripCfgHash();

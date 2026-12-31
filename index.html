@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=218">
+  <link rel="stylesheet" href="style.css?v=220">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -155,6 +155,62 @@
           </div>
         </details>
       </div>
+    </section>
+
+    <!-- ==================== EMPLOYEE READ-ONLY PORTAL (#emp=...) ==================== -->
+    <section id="view-emp" class="emp-shell" aria-label="Cổng xem công nhân viên" hidden>
+      <header class="emp-header">
+        <div class="emp-brand">
+          <div id="emp-store-avatar" class="emp-store-avatar" aria-hidden="true">5B</div>
+          <div class="emp-brand-text">
+            <h1 id="emp-store-name" class="emp-store-name">5B Chấm Công</h1>
+            <div id="emp-period-label" class="emp-period-label">Đang tải kỳ lương...</div>
+          </div>
+        </div>
+        <div class="emp-header-actions">
+          <button id="btn-emp-theme" type="button" class="icon-btn" aria-label="Đổi giao diện sáng tối">
+            <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
+          <button id="btn-emp-refresh" type="button" class="icon-btn" aria-label="Làm mới dữ liệu">
+            <svg viewBox="0 0 24 24" class="icon icon-sm" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+              <path d="M21 3v6h-6"></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="emp-main">
+        <div id="emp-error-card" class="emp-error-card" hidden>
+          <p id="emp-error-msg" class="emp-error-msg">Không thể tải dữ liệu.</p>
+          <button id="btn-emp-retry" type="button" class="btn btn-primary btn-sm">Thử lại</button>
+        </div>
+
+        <div id="emp-content" class="emp-content" hidden>
+          <div id="emp-alert-banner" class="emp-alert-banner" hidden></div>
+          <div id="emp-summary-card" class="emp-summary-card"></div>
+
+          <section id="emp-adj-section" class="emp-section" hidden>
+            <h2 class="emp-section-title">Thưởng, phạt &amp; tạm ứng</h2>
+            <div id="emp-adj-list" class="emp-card-list"></div>
+          </section>
+
+          <section class="emp-section">
+            <h2 class="emp-section-title">Lịch sử chấm công kỳ này</h2>
+            <div id="emp-logs-list" class="emp-card-list"></div>
+          </section>
+        </div>
+      </main>
+
+      <footer class="emp-footer">
+        Chế độ chỉ xem cho nhân viên &bull; Không cần cài đặt App
+      </footer>
     </section>
 
     <!-- ==================== MAIN APP SHELL ==================== -->
@@ -489,6 +545,14 @@
                       <span class="switch-hint">Làm tròn số thực lãnh cho gọn</span>
                     </div>
                     <input id="set-round" class="switch-input" type="checkbox">
+                  </label>
+
+                  <label class="switch-row switch-row-flat">
+                    <div>
+                      <span class="switch-label">Cho nhân viên xem lương tạm tính</span>
+                      <span class="switch-hint">Tắt nếu chỉ muốn nhân viên xem giờ công &amp; thiếu quẹt</span>
+                    </div>
+                    <input id="set-emp-show-pay" class="switch-input" type="checkbox" checked>
                   </label>
 
                   <details class="settings-advanced">
@@ -967,33 +1031,26 @@
         <div id="ps-qr-box" class="ps-qr-box">
           <div id="ps-pay-ready" class="ps-pay-ready" hidden>
             <div class="vietqr-frame">
-              <div class="vietqr-frame-head">
-                <span class="vietqr-wordmark" aria-label="VietQR">
-                  <svg viewBox="0 0 24 24" class="icon icon-xs vietqr-logo-icon" aria-hidden="true">
-                    <path d="M4 9V6a2 2 0 0 1 2-2h3"></path>
-                    <path d="M15 4h3a2 2 0 0 1 2 2v3"></path>
-                    <path d="M20 15v3a2 2 0 0 1-2 2h-3"></path>
-                    <path d="M9 20H6a2 2 0 0 1-2-2v-3"></path>
-                    <rect x="8.5" y="8.5" width="7" height="7" rx="1.2"></rect>
-                  </svg>
-                  <span class="vqr-viet">Viet</span><span class="vqr-qr">QR</span>
-                </span>
-                <span class="vietqr-napas-badge">NAPAS 247</span>
+              <div class="vietqr-top-mark" aria-label="VietQR">
+                <svg viewBox="0 0 28 22" class="vietqr-v-svg" aria-hidden="true">
+                  <path d="M2 2h6.4l5.6 11.4L19.6 2H26L16.3 20.5a2.6 2.6 0 0 1-4.6 0L2 2Z" fill="#D71920"></path>
+                  <path d="M9.7 2h4.2L14 6.6 9.7 2Z" fill="#B91C1C"></path>
+                </svg>
+                <span class="vqr-iet">IET</span><span class="vqr-qr">QR</span>
               </div>
-              <div class="vietqr-qr-stage">
-                <span class="vqr-corner tl" aria-hidden="true"></span>
-                <span class="vqr-corner tr" aria-hidden="true"></span>
-                <span class="vqr-corner bl" aria-hidden="true"></span>
-                <span class="vqr-corner br" aria-hidden="true"></span>
+              <div class="vietqr-qr-box">
                 <div id="ps-vietqr-svg" class="ps-vietqr-svg" role="img" aria-label="Mã QR chuyển khoản chuẩn NAPAS 247"></div>
               </div>
-              <div class="vietqr-frame-info">
-                <div id="ps-qr-amount" class="vietqr-amount tabular"></div>
+              <div class="vietqr-cobrand">
+                <span class="vietqr-napas" aria-label="NAPAS 247"><span class="napas-word">napas</span><span class="napas-247">247</span></span>
+                <span class="vietqr-cobrand-sep" aria-hidden="true"></span>
+                <span id="ps-qr-bank-logo" class="vietqr-bank-logo"></span>
+              </div>
+              <div class="vietqr-meta-stack">
                 <div id="ps-qr-recipient" class="vietqr-recipient"></div>
                 <div id="ps-qr-meta" class="vietqr-meta tabular"></div>
-                <div id="ps-qr-note-line" class="vietqr-note-line"></div>
+                <div id="ps-qr-amount" class="vietqr-amount tabular"></div>
               </div>
-              <div class="vietqr-frame-foot">Quét bằng mọi App ngân hàng tại Việt Nam</div>
             </div>
 
             <button id="btn-ps-open-bank" type="button" class="btn btn-accent btn-block">
@@ -1007,10 +1064,22 @@
             <div id="ps-payer-hint" class="ps-payer-hint" hidden></div>
 
             <div class="ps-pay-mini-row">
-              <button id="btn-ps-share-qr" type="button" class="btn btn-secondary btn-xs">Gửi ảnh QR</button>
-              <button id="btn-ps-save-qr" type="button" class="btn btn-secondary btn-xs">Lưu ảnh QR</button>
-              <button id="btn-ps-copy-acc" type="button" class="btn btn-secondary btn-xs">Chép STK</button>
-              <button id="btn-ps-change-payer" type="button" class="btn btn-secondary btn-xs" hidden>Đổi App NH</button>
+              <button id="btn-ps-save-qr" type="button" class="btn btn-secondary btn-sm">
+                <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                  <path d="M12 3v12"></path>
+                  <path d="m7 10 5 5 5-5"></path>
+                  <path d="M5 21h14"></path>
+                </svg>
+                <span>Lưu ảnh QR</span>
+              </button>
+              <button id="btn-ps-change-payer" type="button" class="btn btn-secondary btn-sm" hidden>
+                <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                  <path d="m7 16-4-4 4-4"></path>
+                  <path d="M3 12h18"></path>
+                  <path d="m17 8 4 4-4 4"></path>
+                </svg>
+                <span>Đổi NH</span>
+              </button>
             </div>
           </div>
           <div id="ps-qr-empty-note" class="ps-qr-note" hidden></div>
@@ -1161,6 +1230,36 @@
           <span class="field-label">Số tài khoản</span>
           <input id="stf-bank-acc" class="input tabular" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="Giữ nguyên cả số 0 đầu">
         </label>
+
+        <div id="stf-emp-portal-box" class="emp-share-box" hidden>
+          <div class="section-mini-title">Cổng xem công nhân viên</div>
+          <p class="field-hint">Nhân viên tự xem giờ công &amp; lương của riêng mình qua Zalo, không cần mật khẩu.</p>
+          <div class="btn-row-2">
+            <button id="btn-stf-share-emp" type="button" class="btn btn-accent btn-sm">
+              <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <path d="m8.59 13.51 6.83 3.98"></path>
+                <path d="m15.41 6.51-6.82 3.98"></path>
+              </svg>
+              <span>Gửi link cho NV</span>
+            </button>
+            <button id="btn-stf-qr-emp" type="button" class="btn btn-secondary btn-sm">
+              <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                <path d="M14 14h3v3h-3z"></path>
+                <path d="M17 17h4v4h-4z"></path>
+                <path d="M21 14h-1"></path>
+                <path d="M14 21h1"></path>
+              </svg>
+              <span>Hiện mã QR</span>
+            </button>
+          </div>
+          <button id="btn-stf-rotate-emp" type="button" class="btn btn-link btn-xs emp-rotate-link">Đổi link mới (hủy link cũ)</button>
+        </div>
 
         <button id="btn-open-replace-card" type="button" class="btn btn-secondary btn-block">
           <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
@@ -1601,8 +1700,29 @@
         </button>
       </div>
       <div class="sheet-body form-stack">
-        <p class="sheet-desc">Các ngân hàng có nhãn Tự điền (MB, VietinBank, BIDV, ACB, OCB) sẽ tự điền sẵn tiền &amp; STK. Các ngân hàng khác do chính sách bảo mật từ phía ngân hàng nên chỉ mở App — bạn nên dùng Gửi ảnh QR hoặc Lưu ảnh QR để quét nhanh 1 chạm.</p>
+        <p class="sheet-desc">Các ngân hàng có nhãn Tự điền (MB, VietinBank, BIDV, ACB, OCB) sẽ tự điền sẵn tiền &amp; STK. Các ngân hàng khác do chính sách bảo mật từ phía ngân hàng nên chỉ mở App — bạn nên dùng Lưu ảnh QR để quét nhanh.</p>
         <div id="payer-app-grid" class="bank-grid"></div>
+      </div>
+    </div>
+
+    <!-- ==================== MODAL: MÃ QR XEM CÔNG NHÂN VIÊN ==================== -->
+    <div id="modal-emp-qr" class="bottom-sheet bottom-sheet-top" role="dialog" aria-modal="true" aria-labelledby="modal-emp-qr-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-emp-qr-title" class="sheet-title">Mã QR xem công nhân viên</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack emp-qr-body">
+        <p id="emp-qr-sub" class="sheet-desc">Đưa nhân viên quét bằng camera điện thoại để xem giờ công &amp; lương của riêng mình.</p>
+        <div class="share-qr-card">
+          <div id="emp-qr-svg" class="share-qr-box" role="img" aria-label="Mã QR xem công nhân viên"></div>
+        </div>
+        <div class="btn-row-2">
+          <button id="btn-emp-qr-share" type="button" class="btn btn-accent btn-sm">Gửi qua Zalo / Chia sẻ</button>
+          <button id="btn-emp-qr-copy" type="button" class="btn btn-secondary btn-sm">Chép link</button>
+        </div>
       </div>
     </div>
 
@@ -1611,6 +1731,6 @@
 
   </div>
 
-  <script src="app.js?v=218" defer></script>
+  <script src="app.js?v=220" defer></script>
 </body>
 </html>
