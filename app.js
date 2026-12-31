@@ -105,6 +105,10 @@
     draftShifts: [],
     draftPayRules: null,
     settingsDirty: false,
+    lastSyncAt: { dashboard: 0, logs: 0, payroll: 0 },
+    autoSyncTimer: null,
+    lastFocusSyncAt: 0,
+    syncInFlight: false,
     isRotatingKey: false,
     lastRotatedKey: "",
     busy: new Set(),
@@ -685,6 +689,7 @@
   }
 
   function showAuthScreen(errMsg, openManual) {
+    stopAutoSync();
     const splashView = $("view-splash");
     const authView = $("view-auth");
     const appShell = $("app-shell");
@@ -750,6 +755,7 @@
     if (appShell) appShell.hidden = false;
     const errEl = $("auth-error");
     if (errEl) errEl.textContent = "";
+    startAutoSync();
   }
 
   function setAuthSubmitting(loading) {
@@ -1007,6 +1013,7 @@
   function applyDashboardData(d) {
     if (!d || typeof d !== "object") return;
     state.dashboard = d;
+    state.lastSyncAt.dashboard = Date.now();
 
     if (Array.isArray(d.inShift)) {
       for (let i = 0; i < d.inShift.length; i++) {
@@ -1317,6 +1324,7 @@
     state.logsTotal = Number(data.totalRows) || state.logs.length;
     state.logsHasMore = Boolean(data.hasMore);
     state.logsLoadedOnce = true;
+    state.lastSyncAt.logs = Date.now();
 
     saveJsonCache(LS.CACHE_LOGS, stripLogsForCache(state.logs, state.logsTotal, state.logsHasMore));
     renderLogs();
@@ -1759,6 +1767,7 @@
     }
     state.payroll = data;
     state.payrollLoadedOnce = true;
+    state.lastSyncAt.payroll = Date.now();
     saveJsonCache(LS.CACHE_PAYROLL, stripPayrollForCache(data));
     populateStaffSelects();
     renderPayroll();
@@ -1969,17 +1978,17 @@
         if (item.lateCount > 0) parts.push("\u0110i tr\u1ec5 " + item.lateCount + " l\u1ea7n");
         if (item.missingCount > 0) parts.push("Thi\u1ebfu qu\u1eb9t " + item.missingCount + " l\u1ea7n");
         if (item.flagCount > 0) parts.push("C\u1ea7n \u0111\u1ed1i chi\u1ebfu " + item.flagCount + " \u1ea3nh");
-        issuesHtml = '<div class="ps-row"><span>L\u01b0u \u00fd</span><strong style="color:#BE123C">' + escHtml(parts.join(" \u2022 ")) + "</strong></div>";
+        issuesHtml = '<div class="ps-row"><span>L\u01b0u \u00fd</span><strong style="color:var(--danger-fg)">' + escHtml(parts.join(" \u2022 ")) + "</strong></div>";
       }
       let extraRows = "";
       if (otPay > 0) {
-        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i t\u0103ng ca (' + escHtml(formatHours(item.otHours)) + ')</span><strong style="color:#047857">+' + escHtml(formatVnd(otPay)) + "</strong></div>";
+        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i t\u0103ng ca (' + escHtml(formatHours(item.otHours)) + ')</span><strong style="color:var(--ok-fg)">+' + escHtml(formatVnd(otPay)) + "</strong></div>";
       }
       if (holidayPay > 0) {
-        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i CN / L\u1ec5 (' + escHtml(formatHours(item.holidayHours)) + ')</span><strong style="color:#047857">+' + escHtml(formatVnd(holidayPay)) + "</strong></div>";
+        extraRows += '<div class="ps-row"><span>Ph\u1ee5 tr\u1ed9i CN / L\u1ec5 (' + escHtml(formatHours(item.holidayHours)) + ')</span><strong style="color:var(--ok-fg)">+' + escHtml(formatVnd(holidayPay)) + "</strong></div>";
       }
       if (autoLatePen > 0) {
-        extraRows += '<div class="ps-row"><span>Ph\u1ea1t \u0111i tr\u1ec5 t\u1ef1 \u0111\u1ed9ng</span><strong style="color:#BE123C">-' + escHtml(formatVnd(autoLatePen)) + "</strong></div>";
+        extraRows += '<div class="ps-row"><span>Ph\u1ea1t \u0111i tr\u1ec5 t\u1ef1 \u0111\u1ed9ng</span><strong style="color:var(--danger-fg)">-' + escHtml(formatVnd(autoLatePen)) + "</strong></div>";
       }
 
       cardEl.innerHTML =
@@ -2016,7 +2025,7 @@
         for (let i = 0; i < adjs.length; i++) {
           const a = adjs[i];
           const amt = Number(a.amount) || 0;
-          const colorStyle = amt >= 0 ? "color:#047857" : "color:#BE123C";
+          const colorStyle = amt >= 0 ? "color:var(--ok-fg)" : "color:var(--danger-fg)";
           const delBtn = a.adjId
             ? '<button type="button" class="icon-mini-del" data-action="delete-adj" data-adj-id="' + escHtml(a.adjId) + '" aria-label="X\u00f3a kho\u1ea3n n\u00e0y">' + SVG.trash + "</button>"
             : "";
@@ -4345,6 +4354,8 @@
     state.avatarCache = {};
     state.lastRotatedKey = "";
     state.reqIds = { manual: "", adj: "" };
+    state.lastSyncAt = { dashboard: 0, logs: 0, payroll: 0 };
+    stopAutoSync();
     setSettingsDirty(false);
 
     const authUrl = $("auth-url");
@@ -4387,8 +4398,59 @@
       loadLogs(true, false);
     } else if (tabName === "payroll" && !state.payrollLoadedOnce) {
       loadPayroll(false);
-    } else if (tabName === "settings") {
-      populateSettingsTab();
+    } else {
+      if (tabName === "settings") populateSettingsTab(true);
+      syncActiveTabSilent(false);
+    }
+  }
+
+  async function syncActiveTabSilent(force) {
+    if (!state.url || !state.key || document.hidden) return;
+    if (state.modalStack.length > 0 || state.busy.size > 0 || state.syncInFlight) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+
+    const now = Date.now();
+    const staleMs = force ? 0 : 15000;
+    const tasks = [];
+    if (state.activeTab === "logs") {
+      if (state.logs.length <= LOG_PAGE_SIZE && (force || (now - state.lastSyncAt.logs) >= staleMs)) {
+        tasks.push(loadLogs(true, true));
+      }
+      if ((now - state.lastSyncAt.dashboard) >= 30000) {
+        tasks.push(loadDashboard(true));
+      }
+    } else if (state.activeTab === "payroll") {
+      if (force || (now - state.lastSyncAt.payroll) >= staleMs) {
+        tasks.push(loadPayroll(true));
+      }
+      if ((now - state.lastSyncAt.dashboard) >= 30000) {
+        tasks.push(loadDashboard(true));
+      }
+    } else {
+      if (force || (now - state.lastSyncAt.dashboard) >= staleMs) {
+        tasks.push(loadDashboard(true));
+      }
+    }
+    if (tasks.length === 0) return;
+    state.syncInFlight = true;
+    try {
+      await Promise.all(tasks);
+    } finally {
+      state.syncInFlight = false;
+    }
+  }
+
+  function startAutoSync() {
+    stopAutoSync();
+    state.autoSyncTimer = window.setInterval(function () {
+      syncActiveTabSilent(false);
+    }, 22000);
+  }
+
+  function stopAutoSync() {
+    if (state.autoSyncTimer) {
+      window.clearInterval(state.autoSyncTimer);
+      state.autoSyncTimer = null;
     }
   }
 
@@ -4398,10 +4460,12 @@
       btn.disabled = true;
       btn.classList.add("is-spinning");
     }
-    const okDash = await loadDashboard(false);
-    if (okDash) {
-      const tasks = [loadLogs(true, true), loadPayroll(true)];
-      await Promise.all(tasks);
+    const results = await Promise.all([
+      loadDashboard(false),
+      loadLogs(true, true),
+      loadPayroll(true)
+    ]);
+    if (results[0]) {
       showToast("\u0110\u00e3 c\u1eadp nh\u1eadt d\u1eef li\u1ec7u m\u1edbi nh\u1ea5t.", "ok");
     }
     if (btn) {
@@ -5160,8 +5224,18 @@
     });
     $("btn-logout").addEventListener("click", logout);
 
-    // Online/offline live header dot
-    window.addEventListener("online", renderHeader);
+    // Online/offline live header dot + instant resume auto-sync
+    const onWakeSync = function () {
+      if (document.hidden) return;
+      renderHeader();
+      const now = Date.now();
+      if ((now - state.lastFocusSyncAt) < 5000) return;
+      state.lastFocusSyncAt = now;
+      syncActiveTabSilent(true);
+    };
+    window.addEventListener("online", onWakeSync);
+    window.addEventListener("focus", onWakeSync);
+    document.addEventListener("visibilitychange", onWakeSync);
     window.addEventListener("offline", renderHeader);
   }
 
@@ -5230,8 +5304,15 @@
       renderPayroll();
     }
 
-    // Verify credentials against backend (keeps app-shell hidden if unauthorized)
-    const dashRes = await callApi("appGetDashboard", {});
+    // Verify credentials & fetch all 3 tabs in parallel for instant startup
+    const bootRes = await Promise.all([
+      callApi("appGetDashboard", {}),
+      callApi("appGetLogs", { offset: 0, limit: LOG_PAGE_SIZE, filter: "all", uid: "", fromDate: "", toDate: "" }),
+      callApi("appGetPayroll", {})
+    ]);
+    const dashRes = bootRes[0];
+    const logsRes = bootRes[1];
+    const payRes = bootRes[2];
     if (!dashRes.ok) {
       if (dashRes.code === "UNAUTHORIZED") {
         showAuthScreen(dashRes.message);
@@ -5248,12 +5329,9 @@
     }
 
     applyDashboardData(dashRes.data);
+    if (logsRes && logsRes.ok) applyLogsData(logsRes.data, true);
+    if (payRes && payRes.ok) applyPayrollData(payRes.data);
     showAppShell();
-
-    Promise.all([
-      loadLogs(true, true),
-      loadPayroll(true)
-    ]);
   }
 
   if (document.readyState === "loading") {
