@@ -15,7 +15,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=207">
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem("mcc5b_theme") || "system";
+        var isDark = pref === "dark" || (pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = isDark ? "dark" : "light";
+        document.documentElement.dataset.themePref = pref;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", isDark ? "#0F172A" : "#FFFFFF");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=209">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -41,7 +53,8 @@
       <div class="splash-inner">
         <div class="splash-logo-wrap" aria-hidden="true">
           <div class="splash-pulse"></div>
-          <svg class="brand-mark brand-mark-lg" viewBox="0 0 64 64" aria-hidden="true">
+          <img id="splash-logo-img" class="splash-logo-img" alt="Logo quán" hidden>
+          <svg id="splash-brand-svg" class="brand-mark brand-mark-lg" viewBox="0 0 64 64" aria-hidden="true">
             <rect width="64" height="64" rx="16" fill="url(#mcc5b-brand-bg)"></rect>
             <circle cx="32" cy="32" r="18" fill="none" stroke="#FFFFFF" stroke-width="3.2" opacity="0.2"></circle>
             <path d="M32 14a18 18 0 0 1 17 12" fill="none" stroke="url(#mcc5b-brand-arc)" stroke-width="4" stroke-linecap="round"></path>
@@ -157,6 +170,22 @@
           <span id="hdr-sync-text" class="hdr-sync">Đang đồng bộ...</span>
         </div>
         <div class="hdr-actions">
+          <button id="btn-theme-toggle" class="icon-btn" type="button" aria-label="Đổi giao diện sáng hoặc tối" title="Sáng / Tối">
+            <svg viewBox="0 0 24 24" class="icon theme-icon-moon" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"></path>
+            </svg>
+            <svg viewBox="0 0 24 24" class="icon theme-icon-sun" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path>
+              <path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path>
+              <path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path>
+              <path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path>
+              <path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
           <button id="btn-refresh" class="icon-btn" type="button" aria-label="Làm mới dữ liệu" title="Làm mới">
             <svg viewBox="0 0 24 24" class="icon">
               <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"></path>
@@ -309,7 +338,7 @@
             <div class="hero-label">Tổng thực lãnh dự kiến</div>
             <div id="payroll-total" class="hero-amount tabular">0 đ</div>
             <div class="hero-actions">
-              <button id="btn-export-payroll" type="button" class="btn btn-secondary btn-sm">
+              <button id="btn-export-payroll" type="button" class="btn btn-accent btn-sm">
                 <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
                   <path d="M12 3v12"></path>
                   <path d="m7 10 5 5 5-5"></path>
@@ -351,30 +380,56 @@
         <!-- ========== TAB 4: CÀI ĐẶT ========== -->
         <section id="tab-settings" class="tab-view" aria-label="Cài đặt quán" hidden>
           <div class="store-profile-card">
-            <span id="set-store-avatar" class="store-profile-avatar" aria-hidden="true">5B</span>
+            <button id="btn-store-logo-pick" type="button" class="store-logo-btn" aria-label="Tải ảnh logo quán">
+              <img id="set-store-logo-img" class="store-logo-img" alt="Logo quán" hidden>
+              <span id="set-store-avatar" class="store-profile-avatar" aria-hidden="true">5B</span>
+              <span class="store-logo-cam" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="cam-mini-svg">
+                  <path d="M4 7h4l2-2h4l2 2h4v12H4z"></path>
+                  <circle cx="12" cy="13" r="3.2"></circle>
+                </svg>
+              </span>
+            </button>
+            <input id="set-store-logo-input" type="file" accept="image/*" hidden>
+
             <div class="store-profile-copy">
               <div id="set-profile-name" class="store-profile-name">Quán của tôi</div>
               <div id="set-profile-sub" class="store-profile-sub">Chưa kết nối máy</div>
             </div>
-            <span class="pill pill-ok store-profile-pill">
-              <svg viewBox="0 0 24 24" class="icon icon-xxs" aria-hidden="true">
-                <path d="M12 3 5 6v6c0 4.6 3.1 8 7 9 3.9-1 7-4.4 7-9V6l-7-3z"></path>
-                <path d="m9 12 2 2 4-4"></path>
-              </svg>
-              <span>Đã nhớ máy</span>
-            </span>
+
+            <div class="store-profile-right">
+              <button id="btn-store-logo-clear" type="button" class="btn btn-secondary btn-xs" hidden>Gỡ ảnh</button>
+              <span class="pill pill-ok store-profile-pill">
+                <svg viewBox="0 0 24 24" class="icon icon-xxs" aria-hidden="true">
+                  <path d="M12 3 5 6v6c0 4.6 3.1 8 7 9 3.9-1 7-4.4 7-9V6l-7-3z"></path>
+                  <path d="m9 12 2 2 4-4"></path>
+                </svg>
+                <span>Đã nhớ máy</span>
+              </span>
+            </div>
           </div>
 
           <div class="settings-layout">
-            <!-- Cột 1: Cấu hình quán -->
+            <!-- Cột 1: Cấu hình quán & tính lương -->
             <div class="settings-col">
               <div class="settings-group">
-                <div class="settings-group-title">Quán &amp; kỳ lương</div>
+                <div class="settings-group-title">Thông tin quán</div>
                 <div class="settings-card form-stack">
                   <label class="field">
                     <span class="field-label">Tên quán</span>
                     <input id="set-store-name" class="input" type="text" maxlength="80" placeholder="Tên quán hiển thị">
                   </label>
+                  <span class="field-hint">Chạm vào ảnh tròn phía trên để tải hoặc đổi logo quán.</span>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-head">
+                  <div class="settings-group-title">Kỳ tính lương</div>
+                  <button id="btn-period-this-month" type="button" class="btn btn-link btn-xs">Tháng này</button>
+                </div>
+                <div class="settings-card form-stack">
+                  <span class="field-hint">Khoảng ngày cộng giờ công &amp; tính lương (VD: mùng 1 đến cuối tháng).</span>
                   <div class="form-row-2">
                     <label class="field">
                       <span class="field-label">Từ ngày</span>
@@ -394,51 +449,53 @@
                   <label class="switch-row">
                     <div>
                       <span class="switch-label">Tính đi trễ</span>
-                      <span class="switch-hint">So giờ quẹt với mốc ca</span>
+                      <span class="switch-hint">So giờ quẹt vào với mốc ca</span>
                     </div>
                     <input id="set-late-en" class="switch-input" type="checkbox">
                   </label>
-                  <div class="form-row-3">
-                    <label class="field">
-                      <span class="field-label">Ca sáng</span>
-                      <input id="set-morning" class="input tabular" type="time">
-                    </label>
-                    <label class="field">
-                      <span class="field-label">Ca chiều</span>
-                      <input id="set-afternoon" class="input tabular" type="time">
-                    </label>
-                    <label class="field">
-                      <span class="field-label">Ca tối</span>
-                      <input id="set-evening" class="input tabular" type="time">
-                    </label>
-                  </div>
-                  <div class="form-row-2">
+
+                  <div id="set-shifts-panel" class="shifts-panel">
+                    <div class="shifts-head">
+                      <span class="field-label">Danh sách ca (1–8 ca)</span>
+                      <button id="btn-add-shift" type="button" class="btn btn-secondary btn-xs">+ Thêm ca</button>
+                    </div>
+                    <div id="set-shifts-list" class="shifts-list"></div>
                     <label class="field">
                       <span class="field-label">Trễ cho phép (phút)</span>
                       <input id="set-grace" class="input tabular" type="number" inputmode="numeric" min="0" max="120">
                     </label>
-                    <label class="field">
-                      <span class="field-label">Lương mặc định/h</span>
-                      <input id="set-default-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
-                    </label>
                   </div>
+
+                  <label class="field">
+                    <span class="field-label">Lương mặc định / giờ (VNĐ)</span>
+                    <input id="set-default-wage" class="input tabular" type="number" inputmode="numeric" min="0" step="1000">
+                  </label>
+
                   <label class="switch-row">
                     <div>
                       <span class="switch-label">Làm tròn 1.000 đ</span>
-                      <span class="switch-hint">Làm tròn thực lãnh</span>
+                      <span class="switch-hint">Làm tròn số thực lãnh cho gọn</span>
                     </div>
                     <input id="set-round" class="switch-input" type="checkbox">
                   </label>
-                  <div class="form-row-2">
-                    <label class="field">
-                      <span class="field-label">Giữ ảnh (ngày)</span>
-                      <input id="set-retention" class="input tabular" type="number" inputmode="numeric" min="7" max="365">
-                    </label>
-                    <label class="field">
-                      <span class="field-label">Chống đúp (giây)</span>
-                      <input id="set-dup-sec" class="input tabular" type="number" inputmode="numeric" min="5" max="600">
-                    </label>
-                  </div>
+
+                  <details class="settings-advanced">
+                    <summary class="settings-advanced-summary">
+                      <span>Nâng cao (lưu ảnh &amp; chống quẹt đúp)</span>
+                      <svg viewBox="0 0 24 24" class="icon icon-xs adv-chev" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+                    </summary>
+                    <div class="form-row-2 settings-advanced-body">
+                      <label class="field">
+                        <span class="field-label">Giữ ảnh (ngày)</span>
+                        <input id="set-retention" class="input tabular" type="number" inputmode="numeric" min="7" max="365">
+                      </label>
+                      <label class="field">
+                        <span class="field-label">Chống đúp (giây)</span>
+                        <input id="set-dup-sec" class="input tabular" type="number" inputmode="numeric" min="5" max="600">
+                      </label>
+                    </div>
+                  </details>
+
                   <button id="btn-save-settings" type="button" class="btn btn-accent btn-lg btn-block">
                     <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
                       <path d="m5 13 4 4L19 7"></path>
@@ -449,28 +506,34 @@
               </div>
             </div>
 
-            <!-- Cột 2: Thiết bị, bảo mật & bảo trì -->
+            <!-- Cột 2: Giao diện, Dữ liệu & Bảo mật -->
             <div class="settings-col">
-              <div id="set-device-card" class="device-meta-card"></div>
+              <div class="settings-group">
+                <div class="settings-group-title">Giao diện</div>
+                <div class="settings-card">
+                  <div id="seg-theme" class="segmented segmented-3" role="tablist" aria-label="Chọn giao diện sáng tối">
+                    <button type="button" class="seg-btn" data-theme-pref="light">Sáng</button>
+                    <button type="button" class="seg-btn" data-theme-pref="dark">Tối</button>
+                    <button type="button" class="seg-btn is-active" data-theme-pref="system">Theo máy</button>
+                  </div>
+                </div>
+              </div>
 
               <div class="settings-group">
-                <div class="settings-group-title">Truy cập &amp; bảo trì</div>
+                <div class="settings-group-title">Thiết bị &amp; bảng tính</div>
+                <div id="set-device-card" class="device-meta-card"></div>
                 <div class="settings-action-card">
-                  <button id="btn-open-share-login" type="button" class="action-row">
-                    <span class="action-icon action-icon-blue" aria-hidden="true">
+                  <button id="btn-archive-period" type="button" class="action-row">
+                    <span class="action-icon action-icon-amber" aria-hidden="true">
                       <svg viewBox="0 0 24 24" class="icon icon-sm">
-                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
-                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
-                        <path d="M14 14h3v3h-3z"></path>
-                        <path d="M19 14h2v2"></path>
-                        <path d="M14 19h2v2"></path>
-                        <path d="M19 19h2v2"></path>
+                        <rect x="3" y="4" width="18" height="4" rx="1"></rect>
+                        <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"></path>
+                        <path d="M10 12h4"></path>
                       </svg>
                     </span>
                     <span class="action-copy">
-                      <span class="action-title">Đăng nhập máy khác</span>
-                      <span class="action-desc">Quét QR hoặc chép link</span>
+                      <span class="action-title">Chốt kỳ lương</span>
+                      <span class="action-desc">Lưu kỳ &amp; sang tháng mới</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
@@ -497,36 +560,47 @@
                       </svg>
                     </span>
                     <span class="action-copy">
-                      <span class="action-title">Sửa công thức Sheet</span>
+                      <span class="action-title">Chuẩn hóa công thức</span>
                       <span class="action-desc">Khôi phục chuẩn 4 tab</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
-                </div>
 
-                <div id="set-new-key-box" class="new-key-box" hidden>
-                  <div class="new-key-label">Mã khóa mới (lưu dự phòng ngay)</div>
-                  <div class="new-key-value-row">
-                    <code class="new-key-code" data-new-key-text></code>
-                    <button id="btn-copy-new-key" type="button" class="btn btn-primary btn-sm">Sao chép</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="settings-group settings-group-sensitive">
-                <div class="settings-group-title">Kỳ lương &amp; bảo mật</div>
-                <div class="settings-action-card">
-                  <button id="btn-archive-period" type="button" class="action-row">
-                    <span class="action-icon action-icon-amber" aria-hidden="true">
+                  <a id="btn-open-sheet" class="action-row" target="_blank" rel="noopener noreferrer" hidden>
+                    <span class="action-icon action-icon-blue" aria-hidden="true">
                       <svg viewBox="0 0 24 24" class="icon icon-sm">
-                        <rect x="3" y="4" width="18" height="4" rx="1"></rect>
-                        <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"></path>
-                        <path d="M10 12h4"></path>
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                        <path d="M15 3h6v6"></path>
+                        <path d="M10 14 21 3"></path>
                       </svg>
                     </span>
                     <span class="action-copy">
-                      <span class="action-title">Chốt kỳ lương</span>
-                      <span class="action-desc">Sao lưu &amp; chuyển kỳ mới</span>
+                      <span class="action-title">Mở Google Sheets</span>
+                      <span class="action-desc">Xem bảng tính gốc</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </a>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-group-title">Truy cập &amp; bảo mật</div>
+                <div class="settings-action-card">
+                  <button id="btn-open-share-login" type="button" class="action-row">
+                    <span class="action-icon action-icon-blue" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                        <path d="M14 14h3v3h-3z"></path>
+                        <path d="M19 14h2v2"></path>
+                        <path d="M14 19h2v2"></path>
+                        <path d="M19 19h2v2"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Đăng nhập máy khác</span>
+                      <span class="action-desc">Mã QR hoặc link nhanh</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
@@ -543,6 +617,49 @@
                     <span class="action-copy">
                       <span class="action-title">Đổi mã khóa</span>
                       <span class="action-desc">Hủy toàn bộ QR cũ</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+                </div>
+
+                <div id="set-new-key-box" class="new-key-box" hidden>
+                  <div class="new-key-label">Mã khóa mới (lưu dự phòng ngay)</div>
+                  <div class="new-key-value-row">
+                    <code class="new-key-code" data-new-key-text></code>
+                    <button id="btn-copy-new-key" type="button" class="btn btn-primary btn-sm">Sao chép</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group settings-group-sensitive">
+                <div class="settings-group-title">Dọn dữ liệu &amp; tài khoản</div>
+                <div class="settings-action-card">
+                  <button id="btn-clean-attendance" type="button" class="action-row">
+                    <span class="action-icon action-icon-amber" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <path d="M3 6h18"></path>
+                        <path d="M8 6V4h8v2"></path>
+                        <path d="M6 6l1 14h10l1-14"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Dọn dữ liệu chấm công</span>
+                      <span class="action-desc">Xóa nhật ký &amp; thưởng/phạt, giữ NV</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </button>
+
+                  <button id="btn-reset-all" type="button" class="action-row is-danger">
+                    <span class="action-icon action-icon-rose" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="icon icon-sm">
+                        <path d="M12 9v4"></path>
+                        <path d="M12 17h.01"></path>
+                        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                      </svg>
+                    </span>
+                    <span class="action-copy">
+                      <span class="action-title">Reset trắng toàn bộ</span>
+                      <span class="action-desc">Xóa sạch cả nhân viên (nhập XOA)</span>
                     </span>
                     <svg viewBox="0 0 24 24" class="icon icon-xs chev" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                   </button>
@@ -624,6 +741,7 @@
 
         <button type="button" class="nav-btn nav-btn-settings" data-tab="settings">
           <span class="nav-store-wrap" aria-hidden="true">
+            <img id="nav-store-logo-img" class="nav-store-logo-img" alt="Logo quán" hidden>
             <span id="nav-store-avatar" class="nav-store-avatar">5B</span>
             <span class="nav-store-gear">
               <svg viewBox="0 0 24 24" class="gear-mini-svg">
@@ -860,8 +978,8 @@
 
         <div class="form-row-2">
           <label class="field">
-            <span class="field-label">Mã thẻ</span>
-            <input id="stf-uid" class="input tabular" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="VD: A1B2C3D4">
+            <span class="field-label">Mã thẻ (từ máy)</span>
+            <input id="stf-uid" class="input tabular" type="text" readonly placeholder="Quẹt qua Thẻ Chủ">
           </label>
           <label class="field">
             <span class="field-label">Trạng thái</span>
@@ -949,20 +1067,36 @@
         </button>
       </div>
       <div class="sheet-body form-stack">
-        <p class="sheet-desc">Toàn bộ công, ảnh đại diện và thưởng/phạt sẽ được chuyển sang mã thẻ mới.</p>
+        <p class="sheet-desc">Toàn bộ công, ảnh gốc và thưởng/phạt sẽ được chuyển sang thẻ mới.</p>
+        <div class="guide-steps">
+          <div class="guide-step">
+            <span class="guide-num">1</span>
+            <div class="guide-copy">
+              <strong>Chạm Thẻ Chủ rồi quẹt thẻ trắng mới</strong>
+              <span>Máy tự nạp bảo mật Sector 1 và gửi lên hệ thống.</span>
+            </div>
+          </div>
+        </div>
+        <button id="btn-rep-refresh" type="button" class="btn btn-secondary btn-sm btn-block">
+          <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66L20 8.5"></path>
+            <path d="M20 4v4.5h-4.5"></path>
+          </svg>
+          <span>Kiểm tra thẻ mới vừa quẹt</span>
+        </button>
         <label class="field">
           <span class="field-label">Mã thẻ cũ</span>
           <input id="rep-old-uid" class="input tabular" type="text" readonly>
         </label>
         <label id="rep-pending-wrap" class="field" hidden>
-          <span class="field-label">Chọn nhanh thẻ mới vừa quẹt qua Thẻ Chủ</span>
+          <span class="field-label">Chọn thẻ mới vừa quẹt qua Thẻ Chủ</span>
           <select id="rep-pending-select" class="select">
             <option value="">-- Chọn thẻ vừa quẹt --</option>
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Mã thẻ mới</span>
-          <input id="rep-new-uid" class="input tabular" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Nhập mã thẻ mới cần đổi">
+          <span class="field-label">Mã thẻ mới (tự động điền)</span>
+          <input id="rep-new-uid" class="input tabular" type="text" readonly placeholder="Quẹt thẻ mới rồi chọn ở trên">
         </label>
       </div>
       <div class="sheet-foot">
@@ -1015,7 +1149,6 @@
           </svg>
           <span>Kiểm tra thẻ vừa quẹt</span>
         </button>
-        <button id="btn-enroll-manual" type="button" class="btn btn-link btn-xs">Hoặc nhập mã thẻ thủ công</button>
       </div>
     </div>
 
@@ -1081,6 +1214,6 @@
 
   </div>
 
-  <script src="app.js?v=207" defer></script>
+  <script src="app.js?v=209" defer></script>
 </body>
 </html>

@@ -17,7 +17,8 @@
     PENDING_KEY: "mcc5b_pending_admin_key",
     CACHE_DASH: "mcc5b_cache_dashboard",
     CACHE_LOGS: "mcc5b_cache_logs",
-    CACHE_PAYROLL: "mcc5b_cache_payroll"
+    CACHE_PAYROLL: "mcc5b_cache_payroll",
+    THEME: "mcc5b_theme"
   };
 
   const ALL_LS_KEYS = [
@@ -99,6 +100,9 @@
     payslipUid: "",
     editingStaffUid: "",
     pendingAvatarB64: null,
+    pendingStoreLogoB64: undefined,
+    draftShifts: [],
+    settingsDirty: false,
     isRotatingKey: false,
     lastRotatedKey: "",
     busy: new Set(),
@@ -328,6 +332,8 @@
     if (!d) return null;
     return {
       storeName: d.storeName || "",
+      storeLogo: safeImageUri(d.storeLogo) || "",
+      sheetUrl: isValidHttpUrl(d.sheetUrl) ? d.sheetUrl : "",
       periodStart: d.periodStart || "",
       periodEnd: d.periodEnd || "",
       lastSyncIso: d.lastSyncIso || "",
@@ -796,6 +802,7 @@
     if (qlEl) qlEl.value = "";
 
     applyDashboardData(res.data);
+    setSettingsDirty(false);
     showAppShell();
     showToast("\u0110\u00e3 k\u1ebft n\u1ed1i & l\u01b0u phi\u00ean tr\u00ean m\u00e1y n\u00e0y", "ok");
 
@@ -1009,7 +1016,7 @@
     renderToday();
     renderNavBadges();
     renderStaffPendingCards();
-    populateSettingsTab();
+    populateSettingsTab(true);
   }
 
   function storeInitialsOf(name) {
@@ -1022,19 +1029,78 @@
     return src.slice(0, 2).toUpperCase();
   }
 
+  function applyThemePref(pref) {
+    const valid = (pref === "light" || pref === "dark" || pref === "system") ? pref : "system";
+    try { localStorage.setItem(LS.THEME, valid); } catch (e) {}
+    const sysDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const isDark = valid === "dark" || (valid === "system" && sysDark);
+    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    document.documentElement.dataset.themePref = valid;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", isDark ? "#0F172A" : "#FFFFFF");
+
+    const seg = $("seg-theme");
+    if (seg) {
+      const btns = seg.querySelectorAll("[data-theme-pref]");
+      for (let i = 0; i < btns.length; i++) {
+        const active = btns[i].getAttribute("data-theme-pref") === valid;
+        btns[i].classList.toggle("is-active", active);
+        btns[i].classList.toggle("active", active);
+      }
+    }
+  }
+
   function renderStoreAvatar() {
     const d = state.dashboard;
     const storeName = (d && d.storeName) ? d.storeName : "5B Ch\u1ea5m C\u00f4ng";
     const mono = storeInitialsOf(d && d.storeName ? d.storeName : "5B");
+    let logoUri = "";
+    if (state.pendingStoreLogoB64 !== undefined) {
+      logoUri = safeImageUri(state.pendingStoreLogoB64);
+    } else if (d && d.storeLogo) {
+      logoUri = safeImageUri(d.storeLogo);
+    }
 
     const navAv = $("nav-store-avatar");
+    const navImg = $("nav-store-logo-img");
     const setAv = $("set-store-avatar");
+    const setImg = $("set-store-logo-img");
+    const clearLogoBtn = $("btn-store-logo-clear");
+    const splashImg = $("splash-logo-img");
+    const splashSvg = $("splash-brand-svg");
     const profName = $("set-profile-name");
     const profSub = $("set-profile-sub");
     const splashTitle = $("splash-title");
 
-    if (navAv) navAv.textContent = mono;
-    if (setAv) setAv.textContent = mono;
+    if (navAv) {
+      navAv.textContent = mono;
+      navAv.hidden = Boolean(logoUri);
+    }
+    if (navImg) {
+      if (logoUri) { navImg.setAttribute("src", logoUri); navImg.hidden = false; }
+      else { navImg.removeAttribute("src"); navImg.hidden = true; }
+    }
+    if (setAv) {
+      setAv.textContent = mono;
+      setAv.hidden = Boolean(logoUri);
+    }
+    if (setImg) {
+      if (logoUri) { setImg.setAttribute("src", logoUri); setImg.hidden = false; }
+      else { setImg.removeAttribute("src"); setImg.hidden = true; }
+    }
+    if (clearLogoBtn) clearLogoBtn.hidden = !logoUri;
+    if (splashImg && splashSvg) {
+      if (logoUri) {
+        splashImg.setAttribute("src", logoUri);
+        splashImg.hidden = false;
+        splashSvg.style.display = "none";
+      } else {
+        splashImg.removeAttribute("src");
+        splashImg.hidden = true;
+        splashSvg.style.display = "";
+      }
+    }
+
     if (profName) profName.textContent = storeName;
     if (splashTitle && d && d.storeName) splashTitle.textContent = d.storeName;
     if (profSub) {
@@ -1955,6 +2021,8 @@
         note.className = "ps-qr-note";
         if (!bin || !acc) {
           note.textContent = "Ch\u01b0a c\u00f3 STK ng\u00e2n h\u00e0ng. C\u1eadp nh\u1eadt trong m\u1ee5c Nh\u00e2n s\u1ef1 \u0111\u1ec3 t\u1ea1o VietQR.";
+        } else if (netPay < 0) {
+          note.textContent = "Th\u1ef1c l\u00e3nh \u00e2m (" + formatVnd(netPay) + ") \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
         } else {
           note.textContent = "Th\u1ef1c l\u00e3nh 0 \u0111 \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
         }
@@ -2271,7 +2339,14 @@
   async function deleteStaff(uidRaw) {
     const uid = cleanUid(uidRaw || state.editingStaffUid || ($("stf-uid") ? $("stf-uid").value : ""));
     if (!uid || state.busy.has("del_staff_" + uid)) return;
-    if (!window.confirm("X\u00f3a nh\u00e2n vi\u00ean " + getStaffName(uid) + " (" + uid + ")?\n\nTh\u1ebb n\u00e0y s\u1ebd b\u1ecb kh\u00f3a ch\u1ea5m c\u00f4ng ngay l\u1eadp t\u1ee9c.")) {
+    const pItem = findPayrollItem(uid);
+    const hasPayrollActivity = Boolean(pItem && ((Number(pItem.hours) || 0) > 0 || (Number(pItem.adjTotal) || 0) !== 0));
+    const confirmMsg = hasPayrollActivity
+      ? ("C\u1ea2NH B\u00c1O: " + getStaffName(uid) + " (" + uid + ") \u0111ang c\u00f3 " + formatHours(pItem.hours) +
+          ((Number(pItem.adjTotal) || 0) !== 0 ? (" v\u00e0 \u0111i\u1ec1u ch\u1ec9nh " + formatSignedVnd(pItem.adjTotal)) : "") +
+          " trong k\u1ef3 l\u01b0\u01a1ng n\u00e0y.\n\nKhuy\u1ebfn ngh\u1ecb ch\u1ecdn tr\u1ea1ng th\u00e1i \"T\u1ea1m ngh\u1ec9\" thay v\u00ec x\u00f3a \u0111\u1ec3 gi\u1eef nguy\u00ean l\u1ecbch s\u1eed l\u01b0\u01a1ng v\u00e0 tr\u00e1nh nh\u1ea7m l\u1eabn khi t\u00e1i s\u1eed d\u1ee5ng th\u1ebb v\u1eadt l\u00fd.\n\nB\u1ea1n v\u1eabn ch\u1eafc ch\u1eafn mu\u1ed1n X\u00d3A?")
+      : ("X\u00f3a nh\u00e2n vi\u00ean " + getStaffName(uid) + " (" + uid + ")?\n\nTh\u1ebb n\u00e0y s\u1ebd b\u1ecb kh\u00f3a ch\u1ea5m c\u00f4ng ngay l\u1eadp t\u1ee9c.");
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     state.busy.add("del_staff_" + uid);
@@ -2414,11 +2489,7 @@
     await Promise.all([loadDashboard(true), loadPayroll(true)]);
   }
 
-  function openReplaceCardModal() {
-    const oldUid = state.editingStaffUid || String($("stf-uid").value || "").trim().toUpperCase();
-    if (!oldUid) return;
-    $("rep-old-uid").value = oldUid;
-    $("rep-new-uid").value = "";
+  function populateReplacePendingList(oldUid) {
     const pWrap = $("rep-pending-wrap");
     const pSel = $("rep-pending-select");
     const unnamed = (state.dashboard && Array.isArray(state.dashboard.unnamedCards))
@@ -2434,11 +2505,37 @@
         pSel.innerHTML = opts;
       } else {
         pWrap.hidden = true;
+        pSel.innerHTML = '<option value="">-- Ch\u1ecdn th\u1ebb v\u1eeba qu\u1eb9t --</option>';
       }
     }
+    return unnamed;
+  }
+
+  function openReplaceCardModal() {
+    const oldUid = state.editingStaffUid || cleanUid($("stf-uid").value);
+    if (!oldUid) return;
+    $("rep-old-uid").value = oldUid;
+    $("rep-new-uid").value = "";
+    populateReplacePendingList(oldUid);
     const btn = $("btn-confirm-replace");
     if (btn) btn.disabled = false;
     openModal("modal-replace-card");
+  }
+
+  async function refreshReplaceCardPending() {
+    const btn = $("btn-rep-refresh");
+    if (btn) btn.disabled = true;
+    await loadDashboard(true);
+    if (btn) btn.disabled = false;
+    const oldUid = cleanUid($("rep-old-uid").value);
+    const list = populateReplacePendingList(oldUid);
+    if (list.length > 0) {
+      $("rep-pending-select").value = list[0].uid;
+      $("rep-new-uid").value = list[0].uid;
+      showToast("\u0110\u00e3 t\u00ecm th\u1ea5y " + list.length + " th\u1ebb m\u1edbi ch\u1edd \u0111\u1ed5i.", "ok");
+    } else {
+      showToast("Ch\u01b0a th\u1ea5y th\u1ebb m\u1edbi. H\u00e3y qu\u1eb9t Th\u1ebb Ch\u1ee7 r\u1ed3i ch\u1ea1m th\u1ebb tr\u1eafng m\u1edbi l\u00ean m\u00e1y.", "warn");
+    }
   }
 
   async function submitReplaceCard() {
@@ -2474,23 +2571,88 @@
     await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
   }
 
-  // ==================== SETTINGS TAB ====================
-  function populateSettingsTab() {
+  // ==================== SETTINGS TAB & DYNAMIC SHIFTS ====================
+  function renderShiftsEditor() {
+    const listEl = $("set-shifts-list");
+    const addBtn = $("btn-add-shift");
+    const panelEl = $("set-shifts-panel");
+    const lateOn = Boolean($("set-late-en") && $("set-late-en").checked);
+    if (panelEl) panelEl.hidden = !lateOn;
+    if (!listEl) return;
+
+    const shifts = Array.isArray(state.draftShifts) ? state.draftShifts : [];
+    let html = "";
+    for (let i = 0; i < shifts.length; i++) {
+      const sh = shifts[i];
+      const disDel = shifts.length <= 1 ? " disabled" : "";
+      html += '<div class="shift-row" data-shift-idx="' + i + '">' +
+        '<input type="text" class="input input-compact" data-shift-field="name" maxlength="30" placeholder="T\u00ean ca" value="' + escHtml(sh.name || "") + '">' +
+        '<input type="time" class="input input-compact tabular" data-shift-field="start" value="' + escHtml(sh.start || "07:00") + '">' +
+        '<button type="button" class="shift-del-btn" data-action="del-shift" data-shift-idx="' + i + '" aria-label="X\u00f3a ca"' + disDel + ">" + SVG.trash + "</button>" +
+      "</div>";
+    }
+    listEl.innerHTML = html;
+    if (addBtn) addBtn.disabled = shifts.length >= 8;
+
+    // Also sync staff shift datalist presets dynamically
+    const dl = $("shift-presets");
+    if (dl && shifts.length > 0) {
+      let opts = "";
+      for (let i = 0; i < shifts.length; i++) {
+        if (shifts[i].name) opts += '<option value="' + escHtml(shifts[i].name) + '"></option>';
+      }
+      opts += '<option value="Xoay ca"></option>';
+      dl.innerHTML = opts;
+    }
+  }
+
+  function setSettingsDirty(flag) {
+    state.settingsDirty = Boolean(flag);
+    const btn = $("btn-save-settings");
+    if (btn) {
+      const lbl = btn.querySelector("span");
+      const text = state.settingsDirty ? "L\u01b0u c\u00e0i \u0111\u1eb7t \u2022 Ch\u01b0a l\u01b0u" : "L\u01b0u c\u00e0i \u0111\u1eb7t";
+      if (lbl) lbl.textContent = text;
+      else btn.textContent = text;
+    }
+  }
+
+  function populateSettingsTab(fromRefresh) {
     renderStoreAvatar();
     const s = (state.dashboard && state.dashboard.settings) ? state.dashboard.settings : null;
-    if (s) {
+    if (s && !(fromRefresh && state.settingsDirty)) {
       $("set-store-name").value = s.storeName || "";
       $("set-period-start").value = s.periodStart || "";
       $("set-period-end").value = s.periodEnd || "";
       $("set-late-en").checked = Boolean(s.lateEnabled);
-      $("set-morning").value = s.morningStart || "07:00";
-      $("set-afternoon").value = s.afternoonStart || "12:00";
-      $("set-evening").value = s.eveningStart || "17:00";
+      if (Array.isArray(s.shifts) && s.shifts.length >= 1) {
+        state.draftShifts = s.shifts.map(function (it) {
+          return { name: String(it.name || ""), start: String(it.start || "07:00") };
+        });
+      } else {
+        state.draftShifts = [
+          { name: "Ca s\u00e1ng", start: s.morningStart || "07:00" },
+          { name: "Ca chi\u1ec1u", start: s.afternoonStart || "12:00" },
+          { name: "Ca t\u1ed1i", start: s.eveningStart || "17:00" }
+        ];
+      }
+      renderShiftsEditor();
       $("set-grace").value = String(s.graceMin !== undefined ? s.graceMin : 10);
       $("set-round").checked = Boolean(s.round1000);
       $("set-default-wage").value = String(s.defaultWage !== undefined ? s.defaultWage : 0);
       $("set-retention").value = String(s.retentionDays !== undefined ? s.retentionDays : 30);
       if ($("set-dup-sec")) $("set-dup-sec").value = String(s.dupSec !== undefined ? s.dupSec : 60);
+    }
+    const sheetLink = $("btn-open-sheet");
+    if (sheetLink) {
+      const sUrl = (state.dashboard && isValidHttpUrl(state.dashboard.sheetUrl)) ? state.dashboard.sheetUrl : "";
+      if (sUrl) {
+        sheetLink.setAttribute("href", sUrl);
+        sheetLink.hidden = false;
+      } else {
+        sheetLink.removeAttribute("href");
+        sheetLink.hidden = true;
+      }
     }
     const devCard = $("set-device-card");
     if (devCard && state.dashboard) {
@@ -2512,14 +2674,33 @@
   async function saveSettings() {
     if (state.busy.has("save_settings")) return;
     const dupSecRaw = $("set-dup-sec") ? Number($("set-dup-sec").value) : 60;
+    const cleanShifts = (state.draftShifts || [])
+      .map(function (sh) {
+        return { name: String(sh.name || "").trim(), start: String(sh.start || "").trim() };
+      })
+      .filter(function (sh) { return sh.name || sh.start; });
+
+    if (cleanShifts.length < 1) {
+      showToast("C\u1ea7n \u00edt nh\u1ea5t 1 ca l\u00e0m.", "err");
+      return;
+    }
+    for (let i = 0; i < cleanShifts.length; i++) {
+      if (!cleanShifts[i].name) {
+        showToast("Vui l\u00f2ng nh\u1eadp t\u00ean cho ca s\u1ed1 " + (i + 1) + ".", "err");
+        return;
+      }
+      if (!/^\d{2}:\d{2}$/.test(cleanShifts[i].start)) {
+        showToast("Gi\u1edd b\u1eaft \u0111\u1ea7u ca \"" + cleanShifts[i].name + "\" kh\u00f4ng h\u1ee3p l\u1ec7.", "err");
+        return;
+      }
+    }
+
     const payload = {
       storeName: String($("set-store-name").value || "").trim(),
       periodStart: String($("set-period-start").value || "").trim(),
       periodEnd: String($("set-period-end").value || "").trim(),
       lateEnabled: Boolean($("set-late-en").checked),
-      morningStart: String($("set-morning").value || "07:00").trim(),
-      afternoonStart: String($("set-afternoon").value || "12:00").trim(),
-      eveningStart: String($("set-evening").value || "17:00").trim(),
+      shifts: cleanShifts,
       graceMin: Math.max(0, Math.round(Number($("set-grace").value) || 0)),
       dupSec: Math.min(600, Math.max(5, Math.round(dupSecRaw || 60))),
       round1000: Boolean($("set-round").checked),
@@ -2556,15 +2737,42 @@
       return;
     }
 
+    setSettingsDirty(false);
     showToast("\u0110\u00e3 l\u01b0u c\u00e0i \u0111\u1eb7t qu\u00e1n.", "ok");
     await Promise.all([loadDashboard(true), loadPayroll(true)]);
   }
 
-  async function runMaintenance(mode, confirmMsg, btnId) {
-    if (state.busy.has("maint_" + mode)) return;
-    if (!window.confirm(confirmMsg)) return;
+  async function saveStoreLogoImmediately(logoValue) {
+    if (state.busy.has("save_logo")) return;
+    state.busy.add("save_logo");
+    state.pendingStoreLogoB64 = logoValue;
+    renderStoreAvatar();
 
-    const payload = {};
+    const res = await callApi("appRepairFormulas", {
+      mode: "save_settings",
+      payload: { storeLogoB64: logoValue }
+    });
+    state.busy.delete("save_logo");
+    if (!res.ok) {
+      state.pendingStoreLogoB64 = undefined;
+      renderStoreAvatar();
+      showToast(res.message, "err");
+      return;
+    }
+    if (state.dashboard) {
+      state.dashboard.storeLogo = logoValue;
+      saveJsonCache(LS.CACHE_DASH, stripDashboardForCache(state.dashboard));
+    }
+    state.pendingStoreLogoB64 = undefined;
+    renderStoreAvatar();
+    showToast(logoValue ? "\u0110\u00e3 c\u1eadp nh\u1eadt logo qu\u00e1n." : "\u0110\u00e3 g\u1ee1 logo qu\u00e1n.", "ok");
+  }
+
+  async function runMaintenance(mode, confirmMsg, btnId, extraPayload) {
+    if (state.busy.has("maint_" + mode)) return;
+    if (confirmMsg && !window.confirm(confirmMsg)) return;
+
+    const payload = Object.assign({}, extraPayload || {});
     if (mode === "prune") {
       const daysVal = Number($("set-retention").value);
       if (isFinite(daysVal) && daysVal >= 0) payload.days = Math.round(daysVal);
@@ -2590,7 +2798,11 @@
     }
 
     showToast(res.data && res.data.summary ? res.data.summary : "\u0110\u00e3 ho\u00e0n t\u1ea5t b\u1ea3o tr\u00ec.", "ok");
-    if (mode === "repair" || mode === "archive") {
+    if (mode === "repair" || mode === "archive" || mode === "clean_attendance" || mode === "reset_all") {
+      if (mode === "clean_attendance" || mode === "reset_all") {
+        state.imgCache = {};
+        if (mode === "reset_all") state.avatarCache = {};
+      }
       await Promise.all([loadDashboard(true), loadLogs(true, true), loadPayroll(true)]);
     } else if (mode === "prune") {
       state.imgCache = {};
@@ -2644,35 +2856,107 @@
     return s;
   }
 
-  function xlsxBuildSheetXml(rows, colWidths) {
+  function xlsxCellXml(ref, val, styleIdx) {
+    if (typeof val === "number" && isFinite(val)) {
+      return '<c r="' + ref + '" s="' + styleIdx + '"><v>' + val + "</v></c>";
+    }
+    return '<c r="' + ref + '" t="inlineStr" s="' + styleIdx + '"><is><t>' + xlsxEscXml(val) + "</t></is></c>";
+  }
+
+  function xlsxBuildSheetXml(spec) {
+    const title = spec.title || spec.name || "Báo cáo";
+    const subtitle = spec.subtitle || "";
+    const headers = spec.headers || [];
+    const dataRows = spec.rows || [];
+    const totalRow = spec.totalRow || null;
+    const widths = spec.widths || [];
+    const colTypes = spec.colTypes || []; // "text" | "center" | "vnd" | "hours" | "int" | "badge"
+    const colCount = Math.max(headers.length, widths.length, 1);
+    const lastColRef = xlsxColLetter(colCount - 1);
+
     let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
-    if (Array.isArray(colWidths) && colWidths.length > 0) {
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<sheetViews><sheetView workbookViewId="0">' +
+        '<pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/>' +
+      "</sheetView></sheetViews>";
+
+    if (widths.length > 0) {
       xml += "<cols>";
-      for (let i = 0; i < colWidths.length; i++) {
-        xml += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + colWidths[i] + '" customWidth="1"/>';
+      for (let i = 0; i < widths.length; i++) {
+        xml += '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + widths[i] + '" customWidth="1"/>';
       }
       xml += "</cols>";
     }
+
     xml += "<sheetData>";
-    for (let r = 0; r < rows.length; r++) {
-      const row = rows[r];
-      xml += '<row r="' + (r + 1) + '">';
-      for (let c = 0; c < row.length; c++) {
-        const ref = xlsxColLetter(c) + (r + 1);
-        const val = row[c];
-        const isHdr = r === 0;
-        if (typeof val === "number" && isFinite(val)) {
-          const sAttr = isHdr ? ' s="1"' : ' s="2"';
-          xml += '<c r="' + ref + '"' + sAttr + "><v>" + val + "</v></c>";
-        } else {
-          const sAttr = isHdr ? ' s="1"' : "";
-          xml += '<c r="' + ref + '" t="inlineStr"' + sAttr + '><is><t>' + xlsxEscXml(val) + "</t></is></c>";
+    // Row 1: Title banner
+    xml += '<row r="1" ht="30" customHeight="1">' + xlsxCellXml("A1", title, 1);
+    for (let c = 1; c < colCount; c++) xml += '<c r="' + xlsxColLetter(c) + '1" s="1"/>';
+    xml += "</row>";
+    // Row 2: Subtitle bar
+    xml += '<row r="2" ht="20" customHeight="1">' + xlsxCellXml("A2", subtitle, 2);
+    for (let c = 1; c < colCount; c++) xml += '<c r="' + xlsxColLetter(c) + '2" s="2"/>';
+    xml += "</row>";
+    // Row 3: Clean spacer
+    xml += '<row r="3" ht="8" customHeight="1"></row>';
+    // Row 4: Table headers
+    xml += '<row r="4" ht="26" customHeight="1">';
+    for (let c = 0; c < headers.length; c++) {
+      xml += xlsxCellXml(xlsxColLetter(c) + "4", headers[c], 3);
+    }
+    xml += "</row>";
+
+    // Data rows starting at row 5
+    for (let r = 0; r < dataRows.length; r++) {
+      const rNum = 5 + r;
+      const isOdd = (r % 2) === 1;
+      const row = dataRows[r];
+      xml += '<row r="' + rNum + '" ht="21" customHeight="1">';
+      for (let c = 0; c < headers.length; c++) {
+        const val = row[c] !== undefined ? row[c] : "";
+        const ct = colTypes[c] || "text";
+        let sIdx = isOdd ? 5 : 4;
+        if (ct === "center") sIdx = isOdd ? 7 : 6;
+        else if (ct === "vnd") {
+          sIdx = isOdd ? 9 : 8;
+          if (typeof val === "number" && val < 0) sIdx = 20;
+        } else if (ct === "hours") sIdx = isOdd ? 11 : 10;
+        else if (ct === "int") sIdx = isOdd ? 13 : 12;
+        else if (ct === "badge") {
+          const sv = String(val);
+          if (sv.indexOf("\u0110\u00e3 tr\u1ea3") !== -1 || sv.indexOf("\u0110\u00fang gi\u1edd") !== -1 || sv.indexOf("Th\u01b0\u1edfng") !== -1) sIdx = 18;
+          else if (sv.indexOf("Tr\u1ec5") !== -1 || sv.indexOf("Ph\u1ea1t") !== -1 || sv.indexOf("Thi\u1ebfu") !== -1) sIdx = 20;
+          else if (sv.indexOf("Ch\u01b0a tr\u1ea3") !== -1 || sv.indexOf("\u1ee8ng") !== -1) sIdx = 19;
+          else sIdx = isOdd ? 7 : 6;
         }
+        xml += xlsxCellXml(xlsxColLetter(c) + rNum, val, sIdx);
       }
       xml += "</row>";
     }
-    xml += "</sheetData></worksheet>";
+
+    const lastDataRow = Math.max(4, 4 + dataRows.length);
+    if (Array.isArray(totalRow) && totalRow.length > 0) {
+      const tNum = 5 + dataRows.length;
+      xml += '<row r="' + tNum + '" ht="24" customHeight="1">';
+      for (let c = 0; c < headers.length; c++) {
+        const val = totalRow[c] !== undefined ? totalRow[c] : "";
+        const ct = colTypes[c] || "text";
+        let sIdx = 14;
+        if (ct === "vnd") sIdx = 15;
+        else if (ct === "hours") sIdx = 16;
+        else if (ct === "int") sIdx = 17;
+        xml += xlsxCellXml(xlsxColLetter(c) + tNum, val, sIdx);
+      }
+      xml += "</row>";
+    }
+
+    xml += "</sheetData>";
+    xml += '<autoFilter ref="A4:' + lastColRef + lastDataRow + '"/>';
+    xml += '<mergeCells count="2">' +
+      '<mergeCell ref="A1:' + lastColRef + '1"/>' +
+      '<mergeCell ref="A2:' + lastColRef + '2"/>' +
+    "</mergeCells>";
+    xml += "</worksheet>";
     return xml;
   }
 
@@ -2747,7 +3031,7 @@
       wbRels += '<Relationship Id="rId' + idx + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + idx + '.xml"/>';
       files.push({
         name: "xl/worksheets/sheet" + idx + ".xml",
-        content: xlsxBuildSheetXml(sheets[i].rows || [[]], sheets[i].widths || [])
+        content: xlsxBuildSheetXml(sheets[i])
       });
     }
     const stylesIdx = sheets.length + 1;
@@ -2787,14 +3071,60 @@
         name: "xl/styles.xml",
         content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
           '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-          '<fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>' +
-          '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/></patternFill></fill></fills>' +
-          '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+          '<numFmts count="3">' +
+            '<numFmt numFmtId="164" formatCode="#,##0&quot; \u0111&quot;"/>' +
+            '<numFmt numFmtId="165" formatCode="0.00"/>' +
+            '<numFmt numFmtId="166" formatCode="#,##0"/>' +
+          "</numFmts>" +
+          '<fonts count="8">' +
+            '<font><sz val="10"/><color rgb="FF0F172A"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>' +
+            '<font><i/><sz val="9.5"/><color rgb="FF475569"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="10"/><color rgb="FF0F172A"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="10"/><color rgb="FF047857"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="10"/><color rgb="FFB45309"/><name val="Arial"/></font>' +
+            '<font><b/><sz val="10"/><color rgb="FFBE123C"/><name val="Arial"/></font>' +
+          "</fonts>" +
+          '<fills count="9">' +
+            '<fill><patternFill patternType="none"/></fill>' +
+            '<fill><patternFill patternType="gray125"/></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FF0F172A"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFECFDF5"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFBEB"/></patternFill></fill>' +
+            '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF1F2"/></patternFill></fill>' +
+          "</fills>" +
+          '<borders count="3">' +
+            '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+            '<border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border>' +
+            '<border><left style="thin"><color rgb="FF93C5FD"/></left><right style="thin"><color rgb="FF93C5FD"/></right><top style="thin"><color rgb="FF1E3A8A"/></top><bottom style="double"><color rgb="FF0F172A"/></bottom><diagonal/></border>' +
+          "</borders>" +
           '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-          '<cellXfs count="3">' +
+          '<cellXfs count="21">' +
             '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-            '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
-            '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+            '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>' +
+            '<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="left" vertical="center" indent="1"/></xf>' +
+            '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+            '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="165" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="166" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="4" fillId="5" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
+            '<xf numFmtId="164" fontId="4" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="165" fontId="4" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="166" fontId="4" fillId="5" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="5" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="6" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+            '<xf numFmtId="0" fontId="7" fillId="8" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
           "</cellXfs></styleSheet>"
       }
     );
@@ -2837,12 +3167,12 @@
     if (!res.ok) { showToast(res.message, "err"); return; }
 
     const d = res.data;
-    const payRows = [["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"]];
-    let sumHours = 0;
-    let sumLate = 0;
-    let sumMiss = 0;
-    let sumAdj = 0;
-    let sumNet = 0;
+    const storeUpper = String(d.storeName || "5B CHAM CONG").toUpperCase();
+    const expTime = formatDisplayDateTime(new Date().toISOString());
+    const subLine = "K\u1ef3 l\u01b0\u01a1ng: " + (d.periodLabel || d.periodKey || "") + "   |   Xu\u1ea5t l\u00fac: " + expTime;
+
+    const payData = [];
+    let sumHours = 0, sumLate = 0, sumMiss = 0, sumAdj = 0, sumNet = 0;
     const payList = d.payroll || [];
     payList.forEach(function (it) {
       const h = Number(it.hours) || 0;
@@ -2850,45 +3180,60 @@
       const ms = Number(it.missingCount) || 0;
       const aj = Number(it.adjTotal) || 0;
       const np = Number(it.netPay) || 0;
-      sumHours += h;
-      sumLate += lt;
-      sumMiss += ms;
-      sumAdj += aj;
-      sumNet += np;
-      payRows.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
+      sumHours += h; sumLate += lt; sumMiss += ms; sumAdj += aj; sumNet += np;
+      payData.push([it.uid, it.name, it.role, Number(it.wage) || 0, h, lt, ms, aj, np, it.paid ? "\u0110\u00e3 tr\u1ea3" : "Ch\u01b0a tr\u1ea3", it.bankBin || "", it.bankAcc || ""]);
     });
-    if (payList.length > 0) {
-      payRows.push([
-        "T\u1ed4NG C\u1ed8NG",
-        payList.length + " nh\u00e2n vi\u00ean",
-        "",
-        "",
-        Math.round(sumHours * 100) / 100,
-        sumLate,
-        sumMiss,
-        Math.round(sumAdj),
-        Math.round(sumNet),
-        "",
-        "",
-        ""
-      ]);
-    }
 
-    const logRows = [["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    const logData = [];
+    let logHours = 0, logLate = 0;
     (d.logs || []).forEach(function (l) {
-      logRows.push([l.date, l.time, l.uid, l.name, l.type, Number(l.hours) || 0, Number(l.lateMin) || 0, l.status, l.note || ""]);
+      const lh = Number(l.hours) || 0;
+      const ll = Number(l.lateMin) || 0;
+      logHours += lh;
+      if (ll > 0) logLate++;
+      logData.push([l.date, l.time, l.uid, l.name, l.type, lh, ll, l.status, l.note || ""]);
     });
 
-    const miscRows = [["Ng\u00e0y", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 ti\u1ec1n", "Ghi ch\u00fa"]];
+    const adjData = [];
+    let adjSum = 0;
     (d.adjustments || []).forEach(function (a) {
-      miscRows.push([a.date, a.uid, a.name, a.type, Number(a.amount) || 0, a.note || ""]);
+      const am = Number(a.amount) || 0;
+      adjSum += am;
+      adjData.push([a.date, a.uid, a.name, a.type, am, a.note || ""]);
     });
 
     const fname = "BangLuong_" + slugFilePart(d.storeName) + "_" + (d.periodKey || getTodayYmdGmt7()) + ".xlsx";
     downloadXlsx(fname, [
-      { name: "Bang Luong", rows: payRows, widths: [12, 22, 14, 13, 10, 8, 9, 16, 15, 12, 14, 18] },
-      { name: "Nhat Ky Cong", rows: logRows, widths: [12, 10, 12, 22, 8, 9, 12, 18, 22] },
-      { name: "Thuong Phat Ung", rows: miscRows, widths: [12, 12, 22, 14, 14, 24] }
+      {
+        name: "Bang Luong",
+        title: "B\u1ea2NG L\u01af\u01a0NG NH\u00c2N VI\u00caN — " + storeUpper,
+        subtitle: subLine,
+        headers: ["M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "V\u1ecb tr\u00ed", "L\u01b0\u01a1ng/gi\u1edd", "T\u1ed5ng gi\u1edd", "\u0110i tr\u1ec5", "Thi\u1ebfu ra", "Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng", "Th\u1ef1c l\u00e3nh", "Tr\u1ea1ng th\u00e1i", "Ng\u00e2n h\u00e0ng (BIN)", "S\u1ed1 TK"],
+        colTypes: ["center", "text", "center", "vnd", "hours", "int", "int", "vnd", "vnd", "badge", "center", "center"],
+        rows: payData,
+        totalRow: payList.length > 0 ? ["T\u1ed4NG C\u1ed8NG", payList.length + " nh\u00e2n vi\u00ean", "", "", Math.round(sumHours * 100) / 100, sumLate, sumMiss, Math.round(sumAdj), Math.round(sumNet), "", "", ""] : null,
+        widths: [13, 24, 15, 14, 11, 9, 10, 18, 17, 13, 15, 19]
+      },
+      {
+        name: "Nhat Ky Cong",
+        title: "NH\u1eacT K\u00dd CH\u1ea4M C\u00d4NG — " + storeUpper,
+        subtitle: subLine,
+        headers: ["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"],
+        colTypes: ["center", "center", "center", "text", "center", "hours", "int", "badge", "text"],
+        rows: logData,
+        totalRow: logData.length > 0 ? ["T\u1ed4NG C\u1ed8NG", logData.length + " l\u01b0\u1ee3t", "", "", "", Math.round(logHours * 100) / 100, logLate, "", ""] : null,
+        widths: [13, 11, 13, 23, 9, 10, 13, 20, 24]
+      },
+      {
+        name: "Thuong Phat Ung",
+        title: "TH\u01af\u1edeNG, PH\u1ea0T & \u1ee8NG L\u01af\u01a0NG — " + storeUpper,
+        subtitle: subLine,
+        headers: ["Ng\u00e0y", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 ti\u1ec1n", "Ghi ch\u00fa"],
+        colTypes: ["center", "center", "text", "badge", "vnd", "text"],
+        rows: adjData,
+        totalRow: adjData.length > 0 ? ["T\u1ed4NG C\u1ed8NG", adjData.length + " kho\u1ea3n", "", "", Math.round(adjSum), ""] : null,
+        widths: [13, 13, 24, 15, 16, 28]
+      }
     ]);
     showToast("\u0110\u00e3 t\u1ea3i file " + fname, "ok");
   }
@@ -2910,12 +3255,28 @@
     if (!res.ok) { showToast(res.message, "err"); return; }
 
     const d = res.data;
-    const rows = [["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"]];
+    const storeUpper = String(d.storeName || "5B CHAM CONG").toUpperCase();
+    const expTime = formatDisplayDateTime(new Date().toISOString());
+    const logData = [];
+    let logHours = 0, logLate = 0;
     (d.logs || []).forEach(function (l) {
-      rows.push([l.date, l.time, l.uid, l.name, l.type, Number(l.hours) || 0, Number(l.lateMin) || 0, l.status, l.note || ""]);
+      const lh = Number(l.hours) || 0;
+      const ll = Number(l.lateMin) || 0;
+      logHours += lh;
+      if (ll > 0) logLate++;
+      logData.push([l.date, l.time, l.uid, l.name, l.type, lh, ll, l.status, l.note || ""]);
     });
     const fname = "NhatKy_" + slugFilePart(d.storeName) + "_" + getTodayYmdGmt7() + ".xlsx";
-    downloadXlsx(fname, [{ name: "Nhat Ky", rows: rows, widths: [12, 10, 12, 22, 8, 9, 12, 18, 22] }]);
+    downloadXlsx(fname, [{
+      name: "Nhat Ky Cong",
+      title: "NH\u1eacT K\u00dd CH\u1ea4M C\u00d4NG — " + storeUpper,
+      subtitle: "Xu\u1ea5t l\u00fac: " + expTime + (state.logFromDate || state.logToDate ? ("   |   Kho\u1ea3ng: " + (state.logFromDate || "...") + " \u2192 " + (state.logToDate || "...")) : ""),
+      headers: ["Ng\u00e0y", "Gi\u1edd", "M\u00e3 th\u1ebb", "H\u1ecd t\u00ean", "Lo\u1ea1i", "S\u1ed1 gi\u1edd", "\u0110i tr\u1ec5 (ph\u00fat)", "Tr\u1ea1ng th\u00e1i", "Ghi ch\u00fa"],
+      colTypes: ["center", "center", "center", "text", "center", "hours", "int", "badge", "text"],
+      rows: logData,
+      totalRow: logData.length > 0 ? ["T\u1ed4NG C\u1ed8NG", logData.length + " l\u01b0\u1ee3t", "", "", "", Math.round(logHours * 100) / 100, logLate, "", ""] : null,
+      widths: [13, 11, 13, 23, 9, 10, 13, 20, 24]
+    }]);
     showToast("\u0110\u00e3 t\u1ea3i file " + fname, "ok");
   }
 
@@ -3556,6 +3917,7 @@
     state.avatarCache = {};
     state.lastRotatedKey = "";
     state.reqIds = { manual: "", adj: "" };
+    setSettingsDirty(false);
 
     const authUrl = $("auth-url");
     const authKey = $("auth-key");
@@ -3701,6 +4063,15 @@
         authKey.type = show ? "text" : "password";
         toggleKeyBtn.classList.toggle("is-visible", show);
         toggleKeyBtn.setAttribute("aria-pressed", show ? "true" : "false");
+      });
+    }
+
+    // Header theme quick toggle
+    const themeToggleBtn = $("btn-theme-toggle");
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener("click", function () {
+        const curDark = document.documentElement.dataset.theme === "dark";
+        applyThemePref(curDark ? "light" : "dark");
       });
     }
 
@@ -3874,12 +4245,6 @@
       });
     }
     if ($("btn-enroll-check")) $("btn-enroll-check").addEventListener("click", checkNewEnrolledCard);
-    if ($("btn-enroll-manual")) {
-      $("btn-enroll-manual").addEventListener("click", function () {
-        closeModal("modal-enroll-guide");
-        openStaffModal("", false);
-      });
-    }
 
     const payrollList = $("payroll-list");
     if (payrollList) {
@@ -3995,13 +4360,127 @@
         deleteStaff(state.editingStaffUid || $("stf-uid").value);
       });
     }
+    if ($("btn-rep-refresh")) $("btn-rep-refresh").addEventListener("click", refreshReplaceCardPending);
     if ($("rep-pending-select")) {
       $("rep-pending-select").addEventListener("change", function () {
         const v = $("rep-pending-select").value;
-        if (v) $("rep-new-uid").value = v;
+        $("rep-new-uid").value = v || "";
       });
     }
     $("btn-confirm-replace").addEventListener("click", submitReplaceCard);
+
+    // Settings: Theme segmented control
+    const segTheme = $("seg-theme");
+    if (segTheme) {
+      segTheme.addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-theme-pref]");
+        if (!btn) return;
+        applyThemePref(btn.getAttribute("data-theme-pref"));
+      });
+    }
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      const onSysChange = function () {
+        if ((localStorage.getItem(LS.THEME) || "system") === "system") {
+          applyThemePref("system");
+        }
+      };
+      if (typeof mq.addEventListener === "function") mq.addEventListener("change", onSysChange);
+    }
+
+    // Settings: Store Logo upload & clear
+    const logoPickBtn = $("btn-store-logo-pick");
+    const logoInput = $("set-store-logo-input");
+    const logoClearBtn = $("btn-store-logo-clear");
+    if (logoPickBtn && logoInput) {
+      logoPickBtn.addEventListener("click", function () { logoInput.click(); });
+    }
+    if (logoInput) {
+      logoInput.addEventListener("change", async function (ev) {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        try {
+          const dataUri = await compressAvatarFile(file);
+          await saveStoreLogoImmediately(dataUri);
+        } catch (err) {
+          showToast(err && err.message ? err.message : "Kh\u00f4ng x\u1eed l\u00fd \u0111\u01b0\u1ee3c \u1ea3nh.", "err");
+        } finally {
+          ev.target.value = "";
+        }
+      });
+    }
+    if (logoClearBtn) {
+      logoClearBtn.addEventListener("click", function () {
+        if (!window.confirm("G\u1ee1 logo qu\u00e1n v\u00e0 quay v\u1ec1 ch\u1eef vi\u1ebft t\u1eaft?")) return;
+        saveStoreLogoImmediately("");
+      });
+    }
+
+    // Settings: Track unsaved edits so background refreshes never wipe form inputs
+    const tabSettings = $("tab-settings");
+    if (tabSettings) {
+      const onSettingsChange = function (ev) {
+        const t = ev.target;
+        if (!t || t.id === "set-store-logo-input") return;
+        if (t.matches("input, select, textarea")) {
+          setSettingsDirty(true);
+        }
+      };
+      tabSettings.addEventListener("input", onSettingsChange);
+      tabSettings.addEventListener("change", onSettingsChange);
+    }
+
+    // Settings: Quick "Tháng này" period button
+    const btnThisMonth = $("btn-period-this-month");
+    if (btnThisMonth) {
+      btnThisMonth.addEventListener("click", function () {
+        const ymd = getTodayYmdGmt7().split("-");
+        const yy = Number(ymd[0]), mm = Number(ymd[1]);
+        const lastDay = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const pad2 = function (v) { return ("0" + v).slice(-2); };
+        $("set-period-start").value = yy + "-" + pad2(mm) + "-01";
+        $("set-period-end").value = yy + "-" + pad2(mm) + "-" + pad2(lastDay);
+        setSettingsDirty(true);
+        showToast("\u0110\u00e3 \u0111i\u1ec1n k\u1ef3 th\u00e1ng " + pad2(mm) + "/" + yy + ". B\u1ea5m L\u01b0u c\u00e0i \u0111\u1eb7t \u0111\u1ec3 \u00e1p d\u1ee5ng.", "ok");
+      });
+    }
+
+    // Settings: Dynamic shifts editor
+    const lateSwitch = $("set-late-en");
+    if (lateSwitch) lateSwitch.addEventListener("change", renderShiftsEditor);
+    const btnAddShift = $("btn-add-shift");
+    if (btnAddShift) {
+      btnAddShift.addEventListener("click", function () {
+        if (!Array.isArray(state.draftShifts)) state.draftShifts = [];
+        if (state.draftShifts.length >= 8) {
+          showToast("T\u1ed1i \u0111a 8 ca l\u00e0m.", "warn");
+          return;
+        }
+        state.draftShifts.push({ name: "Ca " + (state.draftShifts.length + 1), start: "12:00" });
+        setSettingsDirty(true);
+        renderShiftsEditor();
+      });
+    }
+    const shiftsListEl = $("set-shifts-list");
+    if (shiftsListEl) {
+      shiftsListEl.addEventListener("input", function (ev) {
+        const row = ev.target.closest("[data-shift-idx]");
+        if (!row) return;
+        const idx = Number(row.getAttribute("data-shift-idx"));
+        const field = ev.target.getAttribute("data-shift-field");
+        if (!state.draftShifts[idx] || !field) return;
+        state.draftShifts[idx][field] = ev.target.value;
+        setSettingsDirty(true);
+      });
+      shiftsListEl.addEventListener("click", function (ev) {
+        const del = ev.target.closest("[data-action='del-shift']");
+        if (!del || state.draftShifts.length <= 1) return;
+        const idx = Number(del.getAttribute("data-shift-idx"));
+        state.draftShifts.splice(idx, 1);
+        setSettingsDirty(true);
+        renderShiftsEditor();
+      });
+    }
 
     $("btn-save-settings").addEventListener("click", saveSettings);
     $("btn-prune-images").addEventListener("click", function () {
@@ -4025,6 +4504,26 @@
         "btn-repair-formulas"
       );
     });
+    if ($("btn-clean-attendance")) {
+      $("btn-clean-attendance").addEventListener("click", function () {
+        runMaintenance(
+          "clean_attendance",
+          "X\u00f3a s\u1ea1ch Nh\u1eadt K\u00fd, \u1ea2nh ch\u1ea5m c\u00f4ng, Th\u01b0\u1edfng/Ph\u1ea1t/\u1ee8ng v\u00e0 tr\u1ea1ng th\u00e1i \u0110\u00e3 tr\u1ea3?\n\nGI\u1eee NGUY\u00caN: danh s\u00e1ch Nh\u00e2n Vi\u00ean, \u1ea2nh g\u1ed1c, Logo qu\u00e1n & C\u00e0i \u0111\u1eb7t.",
+          "btn-clean-attendance"
+        );
+      });
+    }
+    if ($("btn-reset-all")) {
+      $("btn-reset-all").addEventListener("click", function () {
+        const typed = window.prompt("C\u1ea2NH B\u00c1O: X\u00f3a S\u1ea0CH c\u1ea3 Nh\u00e2n Vi\u00ean, \u1ea2nh g\u1ed1c, Nh\u1eadt K\u00fd & \u0110i\u1ec1u ch\u1ec9nh (gi\u1eef Logo qu\u00e1n & Kh\u00f3a).\n\nNh\u1eadp ch\u1eef XOA \u0111\u1ec3 x\u00e1c nh\u1eadn:");
+        if (typed === null) return;
+        if (String(typed).trim().toUpperCase() !== "XOA") {
+          showToast("\u0110\u00e3 h\u1ee7y (ch\u01b0a nh\u1eadp \u0111\u00fang ch\u1eef XOA).", "warn");
+          return;
+        }
+        runMaintenance("reset_all", "", "btn-reset-all", { confirm: "XOA" });
+      });
+    }
     $("btn-open-share-login").addEventListener("click", openShareLoginModal);
     $("btn-copy-login-link").addEventListener("click", copyQuickLoginLink);
     $("btn-rotate-key").addEventListener("click", rotateAdminKey);
@@ -4044,6 +4543,10 @@
 
   // ==================== BOOTSTRAP ====================
   async function init() {
+    let savedTheme = "system";
+    try { savedTheme = localStorage.getItem(LS.THEME) || "system"; } catch (e) {}
+    applyThemePref(savedTheme);
+    setSettingsDirty(false);
     populateBankSelect();
     bindEvents();
 
