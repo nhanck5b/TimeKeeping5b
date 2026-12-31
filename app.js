@@ -2931,7 +2931,7 @@
     if (!listEl || !state.draftPayRules) return;
     const days = Array.isArray(state.draftPayRules.specialDays) ? state.draftPayRules.specialDays : [];
     if (days.length === 0) {
-      listEl.innerHTML = '<div class="field-hint">Ch\u01b0a c\u00f3 ng\u00e0y l\u1ec5 n\u00e0o. B\u1ea5m + L\u1ec5 VN ho\u1eb7c + Th\u00eam ng\u00e0y.</div>';
+      listEl.innerHTML = '<div class="field-hint">Ch\u01b0a c\u00f3 ng\u00e0y l\u1ec5 n\u00e0o. B\u1ea5m + Th\u00eam ng\u00e0y ho\u1eb7c ch\u1ecdn \u0110i\u1ec1n s\u1eb5n 4 ng\u00e0y l\u1ec5 VN b\u00ean d\u01b0\u1edbi.</div>';
       return;
     }
     let html = "";

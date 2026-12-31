@@ -98,13 +98,28 @@ html[data-theme="dark"] .ps-vietqr-img {
 }
 
 html[data-theme="dark"] .payslip-card .ps-name,
-html[data-theme="dark"] .payslip-card .ps-row strong {
+html[data-theme="dark"] .payslip-card .ps-row strong,
+html[data-theme="dark"] .payslip-card .ps-total-value {
   color: #0F172A;
 }
 
 html[data-theme="dark"] .payslip-card .ps-period,
 html[data-theme="dark"] .payslip-card .ps-row,
 html[data-theme="dark"] .payslip-card .ps-total-label {
+  color: #475569;
+}
+
+html[data-theme="dark"] .payslip-card .pill-neutral {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+html[data-theme="dark"] .payslip-card .pill-ok {
+  background: #ECFDF5;
+  color: #047857;
+}
+
+html[data-theme="dark"] .share-qr-card .share-qr-caption {
   color: #475569;
 }
 
@@ -519,7 +534,7 @@ img {
 
 .input-paste-btn:active {
   transform: translateY(-50%) scale(0.96);
-  background: #DBEAFE;
+  background: var(--accent-soft);
 }
 
 .auth-manual-details {
@@ -806,7 +821,7 @@ img {
 
 .hero-card {
   padding: 16px;
-  background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface-hover) 100%);
 }
 
 .hero-top {
@@ -1199,8 +1214,14 @@ img {
   min-height: 40px;
   border-radius: 12px;
   background: var(--surface-subtle);
-  flex: 1 1 180px;
+  flex: 0 0 auto;
+  width: 100%;
   min-width: 0;
+}
+
+.seg-row > .segmented {
+  flex: 1 1 180px;
+  width: auto;
 }
 
 .seg-btn {
@@ -2464,7 +2485,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   font-size: 13px;
   font-weight: 600;
   line-height: 1.4;
-  color: #065F46;
+  color: var(--ok-fg);
   overflow-wrap: break-word;
 }
 
@@ -2472,7 +2493,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value {
   font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
-  color: #047857;
+  color: var(--ok-fg);
   opacity: 0.9;
 }
 
