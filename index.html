@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=215">
+  <link rel="stylesheet" href="style.css?v=217">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -964,8 +964,27 @@
           <div id="ps-adj-list" class="ps-adj-list"></div>
         </div>
 
-        <div class="ps-qr-box">
-          <img id="ps-vietqr-img" class="ps-vietqr-img" alt="Mã QR chuyển khoản VietQR" hidden>
+        <div id="ps-qr-box" class="ps-qr-box">
+          <div id="ps-pay-ready" class="ps-pay-ready" hidden>
+            <button id="btn-ps-open-bank" type="button" class="btn btn-accent btn-block">
+              <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                <path d="M15 3h6v6"></path>
+                <path d="M10 14 21 3"></path>
+              </svg>
+              <span id="ps-open-bank-label">Mở App ngân hàng chuyển ngay</span>
+            </button>
+            <div class="ps-pay-mini-row">
+              <button id="btn-ps-change-payer" type="button" class="btn btn-secondary btn-xs" hidden>Đổi App NH</button>
+              <button id="btn-ps-save-qr" type="button" class="btn btn-secondary btn-xs">Lưu ảnh QR</button>
+              <button id="btn-ps-copy-acc" type="button" class="btn btn-secondary btn-xs">Chép STK</button>
+            </div>
+            <div class="ps-qr-card-wrap">
+              <div id="ps-vietqr-svg" class="ps-vietqr-svg" role="img" aria-label="Mã QR chuyển khoản chuẩn NAPAS 247"></div>
+              <div id="ps-qr-meta" class="ps-qr-note tabular"></div>
+            </div>
+          </div>
+          <div id="ps-qr-empty-note" class="ps-qr-note" hidden></div>
         </div>
       </div>
       <div class="sheet-foot sheet-foot-wrap">
@@ -1543,11 +1562,26 @@
       </div>
     </div>
 
+    <!-- ==================== MODAL: CHỌN APP NGÂN HÀNG TRẢ LƯƠNG ==================== -->
+    <div id="modal-payer-app" class="bottom-sheet bottom-sheet-top" role="dialog" aria-modal="true" aria-labelledby="modal-payer-app-title" hidden>
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h3 id="modal-payer-app-title" class="sheet-title">Chọn App ngân hàng của bạn</h3>
+        <button type="button" class="icon-btn icon-btn-subtle" data-close-modal aria-label="Đóng">
+          <svg viewBox="0 0 24 24" class="icon icon-sm"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+        </button>
+      </div>
+      <div class="sheet-body form-stack">
+        <p class="sheet-desc">Chọn App ngân hàng bạn dùng để trả lương. Lần sau bấm sẽ mở thẳng vào phần chuyển tiền.</p>
+        <div id="payer-app-grid" class="bank-grid"></div>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast-box" class="toast-box" aria-live="polite" aria-atomic="true"></div>
 
   </div>
 
-  <script src="app.js?v=215" defer></script>
+  <script src="app.js?v=217" defer></script>
 </body>
 </html>

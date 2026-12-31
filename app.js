@@ -19,7 +19,8 @@
     CACHE_LOGS: "mcc5b_cache_logs",
     CACHE_PAYROLL: "mcc5b_cache_payroll",
     THEME: "mcc5b_theme",
-    IOS_HINT: "mcc5b_ios_hint_v1"
+    IOS_HINT: "mcc5b_ios_hint_v1",
+    PAYER_APP: "mcc5b_payer_bank_app"
   };
 
   const ALL_LS_KEYS = [
@@ -92,6 +93,26 @@
     BANK_NAME_BY_BIN[VN_BANKS[i].bin] = VN_BANKS[i].name;
   }
 
+  // Top 16 Vietnamese bank apps supporting VietQR deeplink (dl.vietqr.io/pay)
+  const PAYER_BANK_APPS = [
+    { appId: "vcb", bin: "970436", short: "Vietcombank", code: "VCB", color: "#1B6E2A" },
+    { appId: "mb", bin: "970422", short: "MB Bank", code: "MB", color: "#141ED2" },
+    { appId: "tcb", bin: "970407", short: "Techcombank", code: "TCB", color: "#D62828" },
+    { appId: "icb", bin: "970415", short: "VietinBank", code: "ICB", color: "#00599C" },
+    { appId: "bidv", bin: "970418", short: "BIDV", code: "BIDV", color: "#006972" },
+    { appId: "acb", bin: "970416", short: "ACB", code: "ACB", color: "#00468E" },
+    { appId: "vpb", bin: "970432", short: "VPBank", code: "VPB", color: "#008D4C" },
+    { appId: "tpb", bin: "970423", short: "TPBank", code: "TPB", color: "#6D28D9" },
+    { appId: "vba", bin: "970405", short: "Agribank", code: "VBA", color: "#8E1B24" },
+    { appId: "stb", bin: "970403", short: "Sacombank", code: "STB", color: "#0062AD" },
+    { appId: "hdb", bin: "970437", short: "HDBank", code: "HDB", color: "#D9261C" },
+    { appId: "vib", bin: "970441", short: "VIB", code: "VIB", color: "#0066B3" },
+    { appId: "shb", bin: "970443", short: "SHB", code: "SHB", color: "#F26522" },
+    { appId: "ocb", bin: "970448", short: "OCB", code: "OCB", color: "#008046" },
+    { appId: "msb", bin: "970426", short: "MSB", code: "MSB", color: "#D61F26" },
+    { appId: "cake", bin: "546034", short: "Cake", code: "CAKE", color: "#E91E63" }
+  ];
+
   // Inline Material-style SVG icons (zero emoji)
   const SVG = {
     check: '<svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true"><path d="m5 13 4 4L19 7"></path></svg>',
@@ -129,6 +150,7 @@
     modalStack: [],
     lightboxEventId: "",
     payslipUid: "",
+    payerLaunchAfterPick: false,
     editingStaffUid: "",
     pendingAvatarB64: null,
     pendingStoreLogoB64: undefined,
@@ -2166,54 +2188,57 @@
       }
     }
 
-    // VietQR image: ONLY set src when bankBin && bankAcc && netPay > 0
-    const qrImg = $("ps-vietqr-img");
-    if (qrImg && qrImg.parentNode) {
-      const oldNote = qrImg.parentNode.querySelector(".ps-qr-note");
-      if (oldNote) oldNote.parentNode.removeChild(oldNote);
+    // Offline NAPAS 247 / EMVCo VietQR + 1-Tap Bank App Deeplink
+    const qrBox = $("ps-qr-box");
+    const payReady = $("ps-pay-ready");
+    const qrSvgBox = $("ps-vietqr-svg");
+    const qrMetaEl = $("ps-qr-meta");
+    const qrEmptyNote = $("ps-qr-empty-note");
+    const openBankLbl = $("ps-open-bank-label");
+    const changePayerBtn = $("btn-ps-change-payer");
 
-      const bin = String(item.bankBin || "").replace(/[^\d]/g, "");
-      const acc = String(item.bankAcc || "").replace(/[^A-Za-z0-9]/g, "");
-      if (bin && acc && netPay > 0) {
-        const info = ("Luong " + (state.payroll.periodKey || "") + " " + (item.name || item.uid))
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^A-Za-z0-9 ]/g, "")
-          .trim()
-          .slice(0, 50);
-        const qrUrl = "https://img.vietqr.io/image/" + encodeURIComponent(bin) + "-" + encodeURIComponent(acc) +
-          "-compact2.png?amount=" + netPay + "&addInfo=" + encodeURIComponent(info);
-        qrImg.hidden = false;
-        qrImg.setAttribute("src", qrUrl);
-        qrImg.onerror = function () {
-          if (qrImg.getAttribute("src") !== qrUrl) return;
-          qrImg.removeAttribute("src");
-          qrImg.hidden = true;
-          if (qrImg.parentNode && !qrImg.parentNode.querySelector(".ps-qr-note")) {
-            const n = document.createElement("div");
-            n.className = "ps-qr-note";
-            n.textContent = "Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c m\u00e3 VietQR l\u00fac n\u00e0y.";
-            qrImg.parentNode.appendChild(n);
-          }
-        };
-        const bankLabel = BANK_NAME_BY_BIN[bin] || ("BIN " + bin);
-        const note = document.createElement("div");
-        note.className = "ps-qr-note tabular";
-        note.textContent = bankLabel + " \u2022 " + acc;
-        qrImg.parentNode.appendChild(note);
-      } else {
-        qrImg.removeAttribute("src");
-        qrImg.hidden = true;
-        const note = document.createElement("div");
-        note.className = "ps-qr-note";
-        if (!bin || !acc) {
-          note.textContent = "Ch\u01b0a c\u00f3 STK ng\u00e2n h\u00e0ng. C\u1eadp nh\u1eadt trong m\u1ee5c Nh\u00e2n s\u1ef1 \u0111\u1ec3 t\u1ea1o VietQR.";
-        } else if (netPay < 0) {
-          note.textContent = "Th\u1ef1c l\u00e3nh \u00e2m (" + formatVnd(netPay) + ") \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
-        } else {
-          note.textContent = "Th\u1ef1c l\u00e3nh 0 \u0111 \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
+    if (qrBox && payReady && qrSvgBox && qrEmptyNote) {
+      const ctx = getActivePayslipPayContext();
+      if (ctx) {
+        payReady.hidden = false;
+        qrEmptyNote.hidden = true;
+        qrEmptyNote.className = "ps-qr-note";
+        qrEmptyNote.textContent = "";
+        try {
+          qrSvgBox.innerHTML = renderQrSvg(ctx.qrPayload, 3);
+        } catch (err) {
+          qrSvgBox.innerHTML = "";
         }
-        qrImg.parentNode.appendChild(note);
+        if (qrMetaEl) {
+          qrMetaEl.textContent = ctx.bankLabel + " \u2022 " + ctx.acc + " \u2022 Chu\u1ea9n NAPAS 247";
+        }
+        const savedPayer = getSavedPayerApp();
+        if (openBankLbl) {
+          openBankLbl.textContent = savedPayer
+            ? ("Chuy\u1ec3n ngay qua " + savedPayer.short)
+            : "M\u1edf App ng\u00e2n h\u00e0ng chuy\u1ec3n ngay";
+        }
+        if (changePayerBtn) changePayerBtn.hidden = !savedPayer;
+      } else {
+        payReady.hidden = true;
+        qrSvgBox.innerHTML = "";
+        if (qrMetaEl) qrMetaEl.textContent = "";
+        qrEmptyNote.hidden = false;
+        if (item.paid) {
+          qrEmptyNote.className = "ps-qr-note ps-qr-paid-note";
+          qrEmptyNote.textContent = "\u0110\u00e3 thanh to\u00e1n k\u1ef3 l\u01b0\u01a1ng n\u00e0y \u2014 \u1ea9n m\u00e3 QR \u0111\u1ec3 tr\u00e1nh chuy\u1ec3n kho\u1ea3n nh\u1ea7m hai l\u1ea7n.";
+        } else {
+          qrEmptyNote.className = "ps-qr-note";
+          const bin = String(item.bankBin || "").replace(/[^\d]/g, "");
+          const acc = String(item.bankAcc || "").replace(/[^A-Za-z0-9]/g, "");
+          if (!bin || !acc) {
+            qrEmptyNote.textContent = "Ch\u01b0a c\u00f3 STK ng\u00e2n h\u00e0ng. C\u1eadp nh\u1eadt trong m\u1ee5c Nh\u00e2n s\u1ef1 \u0111\u1ec3 t\u1ea1o m\u00e3 chuy\u1ec3n kho\u1ea3n.";
+          } else if (netPay < 0) {
+            qrEmptyNote.textContent = "Th\u1ef1c l\u00e3nh \u00e2m (" + formatVnd(netPay) + ") \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
+          } else {
+            qrEmptyNote.textContent = "Th\u1ef1c l\u00e3nh 0 \u0111 \u2014 kh\u00f4ng t\u1ea1o m\u00e3 QR.";
+          }
+        }
       }
     }
 
@@ -2221,6 +2246,191 @@
     if (paidBtn) {
       paidBtn.textContent = item.paid ? "Ho\u00e0n t\u00e1c ch\u01b0a tr\u1ea3" : "\u0110\u00e1nh d\u1ea5u \u0111\u00e3 tr\u1ea3";
       paidBtn.className = "btn " + (item.paid ? "btn-secondary" : "btn-primary");
+    }
+  }
+
+  // ==================== OFFLINE NAPAS 247 / EMVCO VIETQR & DEEPLINK ====================
+  function cleanTransferAscii(str, maxLen) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\u0111/g, "d")
+      .replace(/\u0110/g, "D")
+      .replace(/[^A-Za-z0-9 ]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, maxLen || 50);
+  }
+
+  function emvTlv(tag, val) {
+    const s = String(val === undefined || val === null ? "" : val);
+    return tag + ("0" + s.length).slice(-2) + s;
+  }
+
+  function crc16CcittFalse(str) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= (str.charCodeAt(i) & 0xFF) << 8;
+      for (let b = 0; b < 8; b++) {
+        crc = (crc & 0x8000) ? (((crc << 1) ^ 0x1021) & 0xFFFF) : ((crc << 1) & 0xFFFF);
+      }
+    }
+    return ("0000" + crc.toString(16).toUpperCase()).slice(-4);
+  }
+
+  function buildNapasQrPayload(bin, acc, amount, addInfo) {
+    const cleanBin = String(bin || "").replace(/[^\d]/g, "");
+    const cleanAcc = String(acc || "").replace(/[^A-Za-z0-9]/g, "");
+    const amt = Math.round(Number(amount) || 0);
+    const info = cleanTransferAscii(addInfo, 50);
+    const merchantBank = emvTlv("00", cleanBin) + emvTlv("01", cleanAcc);
+    const merchantInfo = emvTlv("00", "A000000727") + emvTlv("01", merchantBank) + emvTlv("02", "QRIBFTTA");
+    let body = emvTlv("00", "01") +
+      emvTlv("01", amt > 0 ? "12" : "11") +
+      emvTlv("38", merchantInfo) +
+      emvTlv("53", "704") +
+      (amt > 0 ? emvTlv("54", String(amt)) : "") +
+      emvTlv("58", "VN") +
+      (info ? emvTlv("62", emvTlv("08", info)) : "") +
+      "6304";
+    return body + crc16CcittFalse(body);
+  }
+
+  function getSavedPayerApp() {
+    let id = "";
+    try { id = String(localStorage.getItem(LS.PAYER_APP) || "").trim().toLowerCase(); } catch (e) {}
+    if (!id) return null;
+    for (let i = 0; i < PAYER_BANK_APPS.length; i++) {
+      if (PAYER_BANK_APPS[i].appId === id) return PAYER_BANK_APPS[i];
+    }
+    return null;
+  }
+
+  function savePayerApp(appId) {
+    try { localStorage.setItem(LS.PAYER_APP, String(appId || "").trim().toLowerCase()); } catch (e) {}
+  }
+
+  function getActivePayslipPayContext() {
+    const item = findPayrollItem(state.payslipUid);
+    if (!item || !state.payroll) return null;
+    if (item.paid) return null;
+    const bin = String(item.bankBin || "").replace(/[^\d]/g, "");
+    const acc = String(item.bankAcc || "").replace(/[^A-Za-z0-9]/g, "");
+    const netPay = Math.round(Number(item.netPay) || 0);
+    if (!bin || !acc || netPay <= 0) return null;
+    const info = cleanTransferAscii("Luong " + (state.payroll.periodKey || "") + " " + (item.name || item.uid), 50);
+    const bankLabel = BANK_NAME_BY_BIN[bin] || ("BIN " + bin);
+    return {
+      item: item,
+      bin: bin,
+      acc: acc,
+      netPay: netPay,
+      bankLabel: bankLabel,
+      info: info,
+      qrPayload: buildNapasQrPayload(bin, acc, netPay, info)
+    };
+  }
+
+  function buildVietQrDeeplink(payerAppId, ctx) {
+    const destBank = BANK_BY_BIN[ctx.bin];
+    const destCode = destBank ? String(destBank.code || "").toLowerCase() : ctx.bin;
+    const destName = cleanTransferAscii(ctx.item.name || "", 40);
+    return "https://dl.vietqr.io/pay?app=" + encodeURIComponent(payerAppId) +
+      "&ba=" + encodeURIComponent(ctx.acc + "@" + destCode) +
+      "&am=" + encodeURIComponent(String(ctx.netPay)) +
+      "&tn=" + encodeURIComponent(ctx.info) +
+      (destName ? ("&bn=" + encodeURIComponent(destName)) : "");
+  }
+
+  function launchPayerBankApp(payerAppId) {
+    const ctx = getActivePayslipPayContext();
+    if (!ctx) return;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(String(navigator.userAgent || ""));
+    if (!isMobile) {
+      showToast("Tr\u00ean m\u00e1y t\u00ednh h\u00e3y m\u1edf App ng\u00e2n h\u00e0ng qu\u00e9t m\u00e3 QR b\u00ean d\u01b0\u1edbi (m\u1edf App t\u1ef1 \u0111\u1ed9ng d\u00f9ng tr\u00ean \u0111i\u1ec7n tho\u1ea1i).", "warn");
+      return;
+    }
+    const url = buildVietQrDeeplink(payerAppId, ctx);
+    window.location.href = url;
+  }
+
+  function openPayerAppModal(launchAfterPick) {
+    state.payerLaunchAfterPick = Boolean(launchAfterPick);
+    const grid = $("payer-app-grid");
+    if (!grid) return;
+    const cur = getSavedPayerApp();
+    let html = "";
+    for (let i = 0; i < PAYER_BANK_APPS.length; i++) {
+      const b = PAYER_BANK_APPS[i];
+      const selCls = (cur && cur.appId === b.appId) ? " is-selected" : "";
+      html += '<button type="button" class="bank-tile' + selCls + '" data-payer-app="' + escHtml(b.appId) + '">' +
+        '<span class="bank-tile-logo">' + bankLogoHtml(b) + "</span>" +
+        '<span class="bank-tile-name">' + escHtml(b.short) + "</span>" +
+      "</button>";
+    }
+    grid.innerHTML = html;
+    openModal("modal-payer-app");
+  }
+
+  function downloadPayslipQrPng() {
+    const ctx = getActivePayslipPayContext();
+    if (!ctx) return;
+    try {
+      const qr = generateQrMatrix(ctx.qrPayload);
+      const scale = 8;
+      const quiet = 4;
+      const qrPx = (qr.size + quiet * 2) * scale;
+      const w = Math.max(480, qrPx + 72);
+      const h = qrPx + 190;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const c = canvas.getContext("2d");
+      c.fillStyle = "#FFFFFF";
+      c.fillRect(0, 0, w, h);
+
+      c.fillStyle = "#0F172A";
+      c.font = "bold 20px Arial, sans-serif";
+      c.textAlign = "center";
+      c.fillText("CHUY\u1ec2N KHO\u1ea2N L\u01af\u01a0NG", w / 2, 40);
+
+      c.fillStyle = "#2563EB";
+      c.font = "bold 28px Arial, sans-serif";
+      c.fillText(formatVnd(ctx.netPay), w / 2, 76);
+
+      const qx = Math.floor((w - qrPx) / 2);
+      const qy = 94;
+      c.fillStyle = "#0F172A";
+      for (let r = 0; r < qr.size; r++) {
+        for (let col = 0; col < qr.size; col++) {
+          if (qr.modules[r][col]) {
+            c.fillRect(qx + (col + quiet) * scale, qy + (r + quiet) * scale, scale, scale);
+          }
+        }
+      }
+
+      c.fillStyle = "#0F172A";
+      c.font = "bold 17px Arial, sans-serif";
+      c.fillText(String(ctx.item.name || ctx.item.uid), w / 2, qy + qrPx + 30);
+
+      c.fillStyle = "#475569";
+      c.font = "15px Arial, sans-serif";
+      c.fillText(ctx.bankLabel + " \u2022 " + ctx.acc, w / 2, qy + qrPx + 56);
+
+      c.fillStyle = "#94A3B8";
+      c.font = "12px Arial, sans-serif";
+      c.fillText("Chu\u1ea9n VietQR / NAPAS 247", w / 2, qy + qrPx + 80);
+
+      const dataUrl = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = "QR_Luong_" + slugFilePart(ctx.item.name || ctx.item.uid) + ".png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast("\u0110\u00e3 l\u01b0u \u1ea3nh m\u00e3 QR v\u1ec1 m\u00e1y.", "ok");
+    } catch (err) {
+      showToast("Kh\u00f4ng t\u1ea1o \u0111\u01b0\u1ee3c \u1ea3nh QR l\u00fac n\u00e0y.", "err");
     }
   }
 
@@ -4958,6 +5168,47 @@
 
     $("btn-ps-copy-zalo").addEventListener("click", copyPayslipZalo);
     $("btn-ps-toggle-paid").addEventListener("click", togglePaidOptimistic);
+    if ($("btn-ps-open-bank")) {
+      $("btn-ps-open-bank").addEventListener("click", function () {
+        const saved = getSavedPayerApp();
+        if (saved) launchPayerBankApp(saved.appId);
+        else openPayerAppModal(true);
+      });
+    }
+    if ($("btn-ps-change-payer")) {
+      $("btn-ps-change-payer").addEventListener("click", function () {
+        openPayerAppModal(false);
+      });
+    }
+    if ($("btn-ps-save-qr")) {
+      $("btn-ps-save-qr").addEventListener("click", downloadPayslipQrPng);
+    }
+    if ($("btn-ps-copy-acc")) {
+      $("btn-ps-copy-acc").addEventListener("click", async function () {
+        const ctx = getActivePayslipPayContext();
+        if (!ctx) return;
+        const ok = await copyTextSafe(ctx.acc);
+        showToast(ok ? ("\u0110\u00e3 ch\u00e9p STK " + ctx.acc) : "Kh\u00f4ng sao ch\u00e9p \u0111\u01b0\u1ee3c STK.", ok ? "ok" : "err");
+      });
+    }
+    if ($("payer-app-grid")) {
+      $("payer-app-grid").addEventListener("error", handleBankLogoError, true);
+      $("payer-app-grid").addEventListener("click", function (ev) {
+        const tile = ev.target.closest("[data-payer-app]");
+        if (!tile) return;
+        const appId = tile.getAttribute("data-payer-app");
+        savePayerApp(appId);
+        closeModal("modal-payer-app");
+        if (state.payslipUid) renderPayslipModal(state.payslipUid);
+        if (state.payerLaunchAfterPick) {
+          state.payerLaunchAfterPick = false;
+          launchPayerBankApp(appId);
+        } else {
+          const picked = getSavedPayerApp();
+          if (picked) showToast("\u0110\u00e3 l\u01b0u App ng\u00e2n h\u00e0ng m\u1eb7c \u0111\u1ecbnh: " + picked.short, "ok");
+        }
+      });
+    }
     $("btn-ps-add-adj").addEventListener("click", function () {
       openAdjModal(state.payslipUid);
     });
