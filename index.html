@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=217">
+  <link rel="stylesheet" href="style.css?v=218">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -966,6 +966,36 @@
 
         <div id="ps-qr-box" class="ps-qr-box">
           <div id="ps-pay-ready" class="ps-pay-ready" hidden>
+            <div class="vietqr-frame">
+              <div class="vietqr-frame-head">
+                <span class="vietqr-wordmark" aria-label="VietQR">
+                  <svg viewBox="0 0 24 24" class="icon icon-xs vietqr-logo-icon" aria-hidden="true">
+                    <path d="M4 9V6a2 2 0 0 1 2-2h3"></path>
+                    <path d="M15 4h3a2 2 0 0 1 2 2v3"></path>
+                    <path d="M20 15v3a2 2 0 0 1-2 2h-3"></path>
+                    <path d="M9 20H6a2 2 0 0 1-2-2v-3"></path>
+                    <rect x="8.5" y="8.5" width="7" height="7" rx="1.2"></rect>
+                  </svg>
+                  <span class="vqr-viet">Viet</span><span class="vqr-qr">QR</span>
+                </span>
+                <span class="vietqr-napas-badge">NAPAS 247</span>
+              </div>
+              <div class="vietqr-qr-stage">
+                <span class="vqr-corner tl" aria-hidden="true"></span>
+                <span class="vqr-corner tr" aria-hidden="true"></span>
+                <span class="vqr-corner bl" aria-hidden="true"></span>
+                <span class="vqr-corner br" aria-hidden="true"></span>
+                <div id="ps-vietqr-svg" class="ps-vietqr-svg" role="img" aria-label="Mã QR chuyển khoản chuẩn NAPAS 247"></div>
+              </div>
+              <div class="vietqr-frame-info">
+                <div id="ps-qr-amount" class="vietqr-amount tabular"></div>
+                <div id="ps-qr-recipient" class="vietqr-recipient"></div>
+                <div id="ps-qr-meta" class="vietqr-meta tabular"></div>
+                <div id="ps-qr-note-line" class="vietqr-note-line"></div>
+              </div>
+              <div class="vietqr-frame-foot">Quét bằng mọi App ngân hàng tại Việt Nam</div>
+            </div>
+
             <button id="btn-ps-open-bank" type="button" class="btn btn-accent btn-block">
               <svg viewBox="0 0 24 24" class="icon icon-xs" aria-hidden="true">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -974,14 +1004,13 @@
               </svg>
               <span id="ps-open-bank-label">Mở App ngân hàng chuyển ngay</span>
             </button>
+            <div id="ps-payer-hint" class="ps-payer-hint" hidden></div>
+
             <div class="ps-pay-mini-row">
-              <button id="btn-ps-change-payer" type="button" class="btn btn-secondary btn-xs" hidden>Đổi App NH</button>
+              <button id="btn-ps-share-qr" type="button" class="btn btn-secondary btn-xs">Gửi ảnh QR</button>
               <button id="btn-ps-save-qr" type="button" class="btn btn-secondary btn-xs">Lưu ảnh QR</button>
               <button id="btn-ps-copy-acc" type="button" class="btn btn-secondary btn-xs">Chép STK</button>
-            </div>
-            <div class="ps-qr-card-wrap">
-              <div id="ps-vietqr-svg" class="ps-vietqr-svg" role="img" aria-label="Mã QR chuyển khoản chuẩn NAPAS 247"></div>
-              <div id="ps-qr-meta" class="ps-qr-note tabular"></div>
+              <button id="btn-ps-change-payer" type="button" class="btn btn-secondary btn-xs" hidden>Đổi App NH</button>
             </div>
           </div>
           <div id="ps-qr-empty-note" class="ps-qr-note" hidden></div>
@@ -1572,7 +1601,7 @@
         </button>
       </div>
       <div class="sheet-body form-stack">
-        <p class="sheet-desc">Chọn App ngân hàng bạn dùng để trả lương. Lần sau bấm sẽ mở thẳng vào phần chuyển tiền.</p>
+        <p class="sheet-desc">Các ngân hàng có nhãn Tự điền (MB, VietinBank, BIDV, ACB, OCB) sẽ tự điền sẵn tiền &amp; STK. Các ngân hàng khác do chính sách bảo mật từ phía ngân hàng nên chỉ mở App — bạn nên dùng Gửi ảnh QR hoặc Lưu ảnh QR để quét nhanh 1 chạm.</p>
         <div id="payer-app-grid" class="bank-grid"></div>
       </div>
     </div>
@@ -1582,6 +1611,6 @@
 
   </div>
 
-  <script src="app.js?v=217" defer></script>
+  <script src="app.js?v=218" defer></script>
 </body>
 </html>

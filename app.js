@@ -93,24 +93,25 @@
     BANK_NAME_BY_BIN[VN_BANKS[i].bin] = VN_BANKS[i].name;
   }
 
-  // Top 16 Vietnamese bank apps supporting VietQR deeplink (dl.vietqr.io/pay)
+  // Top 16 Vietnamese bank apps aligned with api.vietqr.io/v2/android-app-deeplinks
+  // The first 5 officially support autofill via dl.vietqr.io/pay when &url= is provided.
   const PAYER_BANK_APPS = [
-    { appId: "vcb", bin: "970436", short: "Vietcombank", code: "VCB", color: "#1B6E2A" },
-    { appId: "mb", bin: "970422", short: "MB Bank", code: "MB", color: "#141ED2" },
-    { appId: "tcb", bin: "970407", short: "Techcombank", code: "TCB", color: "#D62828" },
-    { appId: "icb", bin: "970415", short: "VietinBank", code: "ICB", color: "#00599C" },
-    { appId: "bidv", bin: "970418", short: "BIDV", code: "BIDV", color: "#006972" },
-    { appId: "acb", bin: "970416", short: "ACB", code: "ACB", color: "#00468E" },
-    { appId: "vpb", bin: "970432", short: "VPBank", code: "VPB", color: "#008D4C" },
-    { appId: "tpb", bin: "970423", short: "TPBank", code: "TPB", color: "#6D28D9" },
-    { appId: "vba", bin: "970405", short: "Agribank", code: "VBA", color: "#8E1B24" },
-    { appId: "stb", bin: "970403", short: "Sacombank", code: "STB", color: "#0062AD" },
-    { appId: "hdb", bin: "970437", short: "HDBank", code: "HDB", color: "#D9261C" },
-    { appId: "vib", bin: "970441", short: "VIB", code: "VIB", color: "#0066B3" },
-    { appId: "shb", bin: "970443", short: "SHB", code: "SHB", color: "#F26522" },
-    { appId: "ocb", bin: "970448", short: "OCB", code: "OCB", color: "#008046" },
-    { appId: "msb", bin: "970426", short: "MSB", code: "MSB", color: "#D61F26" },
-    { appId: "cake", bin: "546034", short: "Cake", code: "CAKE", color: "#E91E63" }
+    { appId: "mb", bin: "970422", short: "MB Bank", code: "MB", color: "#141ED2", autofill: true },
+    { appId: "icb", bin: "970415", short: "VietinBank", code: "ICB", color: "#00599C", autofill: true },
+    { appId: "bidv", bin: "970418", short: "BIDV", code: "BIDV", color: "#006972", autofill: true },
+    { appId: "acb", bin: "970416", short: "ACB", code: "ACB", color: "#00468E", autofill: true },
+    { appId: "ocb", bin: "970448", short: "OCB", code: "OCB", color: "#008046", autofill: true },
+    { appId: "vcb", bin: "970436", short: "Vietcombank", code: "VCB", color: "#1B6E2A", autofill: false },
+    { appId: "tcb", bin: "970407", short: "Techcombank", code: "TCB", color: "#D62828", autofill: false },
+    { appId: "vpb", bin: "970432", short: "VPBank", code: "VPB", color: "#008D4C", autofill: false },
+    { appId: "tpb", bin: "970423", short: "TPBank", code: "TPB", color: "#6D28D9", autofill: false },
+    { appId: "vba", bin: "970405", short: "Agribank", code: "VBA", color: "#8E1B24", autofill: false },
+    { appId: "hdb", bin: "970437", short: "HDBank", code: "HDB", color: "#D9261C", autofill: false },
+    { appId: "vib-2", bin: "970441", short: "VIB", code: "VIB", color: "#0066B3", autofill: false },
+    { appId: "shb", bin: "970443", short: "SHB", code: "SHB", color: "#F26522", autofill: false },
+    { appId: "lpb", bin: "970449", short: "LPBank", code: "LPB", color: "#B86A00", autofill: false },
+    { appId: "cake", bin: "546034", short: "Cake", code: "CAKE", color: "#E91E63", autofill: false },
+    { appId: "timo", bin: "963388", short: "Timo", code: "TIMO", color: "#5B21B6", autofill: false }
   ];
 
   // Inline Material-style SVG icons (zero emoji)
@@ -2188,13 +2189,17 @@
       }
     }
 
-    // Offline NAPAS 247 / EMVCo VietQR + 1-Tap Bank App Deeplink
+    // Offline NAPAS 247 / EMVCo VietQR Frame + 1-Tap Bank App Deeplink
     const qrBox = $("ps-qr-box");
     const payReady = $("ps-pay-ready");
     const qrSvgBox = $("ps-vietqr-svg");
+    const qrAmountEl = $("ps-qr-amount");
+    const qrRecipientEl = $("ps-qr-recipient");
     const qrMetaEl = $("ps-qr-meta");
+    const qrNoteLineEl = $("ps-qr-note-line");
     const qrEmptyNote = $("ps-qr-empty-note");
     const openBankLbl = $("ps-open-bank-label");
+    const payerHintEl = $("ps-payer-hint");
     const changePayerBtn = $("btn-ps-change-payer");
 
     if (qrBox && payReady && qrSvgBox && qrEmptyNote) {
@@ -2205,24 +2210,48 @@
         qrEmptyNote.className = "ps-qr-note";
         qrEmptyNote.textContent = "";
         try {
-          qrSvgBox.innerHTML = renderQrSvg(ctx.qrPayload, 3);
+          qrSvgBox.innerHTML = renderQrSvg(ctx.qrPayload, 2);
         } catch (err) {
           qrSvgBox.innerHTML = "";
         }
-        if (qrMetaEl) {
-          qrMetaEl.textContent = ctx.bankLabel + " \u2022 " + ctx.acc + " \u2022 Chu\u1ea9n NAPAS 247";
-        }
+        if (qrAmountEl) qrAmountEl.textContent = formatVnd(ctx.netPay);
+        if (qrRecipientEl) qrRecipientEl.textContent = String(ctx.item.name || ctx.item.uid);
+        if (qrMetaEl) qrMetaEl.textContent = ctx.bankLabel + " \u2022 " + ctx.acc;
+        if (qrNoteLineEl) qrNoteLineEl.textContent = ctx.info ? ("ND: " + ctx.info) : "";
         const savedPayer = getSavedPayerApp();
         if (openBankLbl) {
-          openBankLbl.textContent = savedPayer
-            ? ("Chuy\u1ec3n ngay qua " + savedPayer.short)
-            : "M\u1edf App ng\u00e2n h\u00e0ng chuy\u1ec3n ngay";
+          if (savedPayer && savedPayer.autofill) {
+            openBankLbl.textContent = "Chuy\u1ec3n ngay qua " + savedPayer.short + " (t\u1ef1 \u0111i\u1ec1n)";
+          } else if (savedPayer) {
+            openBankLbl.textContent = "M\u1edf " + savedPayer.short + " (ch\u1ec9 m\u1edf App)";
+          } else {
+            openBankLbl.textContent = "M\u1edf App ng\u00e2n h\u00e0ng chuy\u1ec3n ngay";
+          }
+        }
+        if (payerHintEl) {
+          if (savedPayer && savedPayer.autofill) {
+            payerHintEl.hidden = true;
+            payerHintEl.textContent = "";
+          } else if (savedPayer) {
+            payerHintEl.hidden = false;
+            payerHintEl.textContent = "Ng\u00e2n h\u00e0ng n\u00e0y ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 d\u00f9ng G\u1eedi \u1ea3nh QR ho\u1eb7c L\u01b0u \u1ea3nh QR \u0111\u1ec3 qu\u00e9t nhanh.";
+          } else {
+            payerHintEl.hidden = false;
+            payerHintEl.textContent = "T\u1ef1 \u0111i\u1ec1n s\u1eb5n cho MB, VietinBank, BIDV, ACB, OCB. Ng\u00e2n h\u00e0ng kh\u00e1c d\u00f9ng G\u1eedi / L\u01b0u \u1ea3nh QR.";
+          }
         }
         if (changePayerBtn) changePayerBtn.hidden = !savedPayer;
       } else {
         payReady.hidden = true;
         qrSvgBox.innerHTML = "";
+        if (qrAmountEl) qrAmountEl.textContent = "";
+        if (qrRecipientEl) qrRecipientEl.textContent = "";
         if (qrMetaEl) qrMetaEl.textContent = "";
+        if (qrNoteLineEl) qrNoteLineEl.textContent = "";
+        if (payerHintEl) {
+          payerHintEl.hidden = true;
+          payerHintEl.textContent = "";
+        }
         qrEmptyNote.hidden = false;
         if (item.paid) {
           qrEmptyNote.className = "ps-qr-note ps-qr-paid-note";
@@ -2300,10 +2329,29 @@
     let id = "";
     try { id = String(localStorage.getItem(LS.PAYER_APP) || "").trim().toLowerCase(); } catch (e) {}
     if (!id) return null;
+    if (id === "vib") id = "vib-2";
     for (let i = 0; i < PAYER_BANK_APPS.length; i++) {
       if (PAYER_BANK_APPS[i].appId === id) return PAYER_BANK_APPS[i];
     }
     return null;
+  }
+
+  function findPayerApp(appId) {
+    let id = String(appId || "").trim().toLowerCase();
+    if (id === "vib") id = "vib-2";
+    for (let i = 0; i < PAYER_BANK_APPS.length; i++) {
+      if (PAYER_BANK_APPS[i].appId === id) return PAYER_BANK_APPS[i];
+    }
+    return null;
+  }
+
+  function getSafeReturnUrl() {
+    try {
+      if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+        return window.location.origin + window.location.pathname;
+      }
+    } catch (e) {}
+    return "https://nhanck5b.github.io/TimeKeeping5b/";
   }
 
   function savePayerApp(appId) {
@@ -2332,14 +2380,17 @@
   }
 
   function buildVietQrDeeplink(payerAppId, ctx) {
+    let appId = String(payerAppId || "").trim().toLowerCase();
+    if (appId === "vib") appId = "vib-2";
     const destBank = BANK_BY_BIN[ctx.bin];
     const destCode = destBank ? String(destBank.code || "").toLowerCase() : ctx.bin;
     const destName = cleanTransferAscii(ctx.item.name || "", 40);
-    return "https://dl.vietqr.io/pay?app=" + encodeURIComponent(payerAppId) +
+    return "https://dl.vietqr.io/pay?app=" + encodeURIComponent(appId) +
       "&ba=" + encodeURIComponent(ctx.acc + "@" + destCode) +
       "&am=" + encodeURIComponent(String(ctx.netPay)) +
       "&tn=" + encodeURIComponent(ctx.info) +
-      (destName ? ("&bn=" + encodeURIComponent(destName)) : "");
+      (destName ? ("&bn=" + encodeURIComponent(destName)) : "") +
+      "&url=" + encodeURIComponent(getSafeReturnUrl());
   }
 
   function launchPayerBankApp(payerAppId) {
@@ -2350,7 +2401,16 @@
       showToast("Tr\u00ean m\u00e1y t\u00ednh h\u00e3y m\u1edf App ng\u00e2n h\u00e0ng qu\u00e9t m\u00e3 QR b\u00ean d\u01b0\u1edbi (m\u1edf App t\u1ef1 \u0111\u1ed9ng d\u00f9ng tr\u00ean \u0111i\u1ec7n tho\u1ea1i).", "warn");
       return;
     }
+    const payer = findPayerApp(payerAppId);
     const url = buildVietQrDeeplink(payerAppId, ctx);
+    if (payer && !payer.autofill) {
+      copyTextSafe(ctx.acc);
+      showToast(payer.short + " ch\u01b0a h\u1ed7 tr\u1ee3 t\u1ef1 \u0111i\u1ec1n t\u1eeb web \u2014 \u0111\u00e3 ch\u00e9p s\u1eb5n STK, ho\u1eb7c d\u00f9ng G\u1eedi/L\u01b0u \u1ea3nh QR.", "info");
+      setTimeout(function () {
+        window.location.href = url;
+      }, 250);
+      return;
+    }
     window.location.href = url;
   }
 
@@ -2363,74 +2423,237 @@
     for (let i = 0; i < PAYER_BANK_APPS.length; i++) {
       const b = PAYER_BANK_APPS[i];
       const selCls = (cur && cur.appId === b.appId) ? " is-selected" : "";
+      const badge = b.autofill ? '<span class="bank-tile-autofill">T\u1ef1 \u0111i\u1ec1n</span>' : "";
       html += '<button type="button" class="bank-tile' + selCls + '" data-payer-app="' + escHtml(b.appId) + '">' +
         '<span class="bank-tile-logo">' + bankLogoHtml(b) + "</span>" +
         '<span class="bank-tile-name">' + escHtml(b.short) + "</span>" +
+        badge +
       "</button>";
     }
     grid.innerHTML = html;
     openModal("modal-payer-app");
   }
 
+  function canvasRoundRectPath(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  function buildPayslipQrCanvas(ctx) {
+    const qr = generateQrMatrix(ctx.qrPayload);
+    const w = 540;
+    const h = 740;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const c = canvas.getContext("2d");
+
+    // Outer white frame
+    c.fillStyle = "#F8FAFC";
+    c.fillRect(0, 0, w, h);
+
+    const cx = 24;
+    const cy = 24;
+    const cw = w - 48;
+    const ch = h - 48;
+
+    c.save();
+    canvasRoundRectPath(c, cx, cy, cw, ch, 26);
+    c.fillStyle = "#FFFFFF";
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = "#DBEAFE";
+    c.stroke();
+    c.clip();
+
+    // Header gradient bar
+    const grad = c.createLinearGradient(cx, cy, cx + cw, cy);
+    grad.addColorStop(0, "#EFF6FF");
+    grad.addColorStop(0.6, "#FFFFFF");
+    grad.addColorStop(1, "#FFF1F2");
+    c.fillStyle = grad;
+    c.fillRect(cx, cy, cw, 74);
+    c.fillStyle = "#E2E8F0";
+    c.fillRect(cx, cy + 73, cw, 1.5);
+
+    // VietQR wordmark
+    c.textBaseline = "middle";
+    c.textAlign = "left";
+    c.font = "800 28px Arial, sans-serif";
+    c.fillStyle = "#0F2D6B";
+    c.fillText("Viet", cx + 28, cy + 38);
+    const vietW = c.measureText("Viet").width;
+    c.fillStyle = "#E11D48";
+    c.fillText("QR", cx + 28 + vietW, cy + 38);
+
+    // NAPAS 247 badge
+    const bw = 114;
+    const bh = 30;
+    const bx = cx + cw - bw - 26;
+    const by = cy + 22;
+    canvasRoundRectPath(c, bx, by, bw, bh, 15);
+    c.fillStyle = "#E0F2FE";
+    c.fill();
+    c.font = "700 13px Arial, sans-serif";
+    c.fillStyle = "#0369A1";
+    c.textAlign = "center";
+    c.fillText("NAPAS 247", bx + bw / 2, by + bh / 2 + 0.5);
+
+    // QR stage + corner brackets
+    const quiet = 3;
+    const totalMods = qr.size + quiet * 2;
+    const stageSize = 356;
+    const scale = Math.max(4, Math.floor((stageSize - 32) / totalMods));
+    const qrPx = totalMods * scale;
+    const sx = Math.floor((w - (qrPx + 28)) / 2);
+    const sy = cy + 104;
+    const sw = qrPx + 28;
+    const sh = qrPx + 28;
+
+    const br = 24;
+    c.lineWidth = 5;
+    c.lineCap = "round";
+    // Top-left (navy)
+    c.strokeStyle = "#0F2D6B";
+    c.beginPath();
+    c.moveTo(sx, sy + br);
+    c.lineTo(sx, sy + 10);
+    c.quadraticCurveTo(sx, sy, sx + 10, sy);
+    c.lineTo(sx + br, sy);
+    c.stroke();
+    // Bottom-right (navy)
+    c.beginPath();
+    c.moveTo(sx + sw, sy + sh - br);
+    c.lineTo(sx + sw, sy + sh - 10);
+    c.quadraticCurveTo(sx + sw, sy + sh, sx + sw - 10, sy + sh);
+    c.lineTo(sx + sw - br, sy + sh);
+    c.stroke();
+    // Top-right (crimson)
+    c.strokeStyle = "#E11D48";
+    c.beginPath();
+    c.moveTo(sx + sw - br, sy);
+    c.lineTo(sx + sw - 10, sy);
+    c.quadraticCurveTo(sx + sw, sy, sx + sw, sy + 10);
+    c.lineTo(sx + sw, sy + br);
+    c.stroke();
+    // Bottom-left (crimson)
+    c.beginPath();
+    c.moveTo(sx, sy + sh - br);
+    c.lineTo(sx, sy + sh - 10);
+    c.quadraticCurveTo(sx, sy + sh, sx + 10, sy + sh);
+    c.lineTo(sx + br, sy + sh);
+    c.stroke();
+
+    // QR modules
+    const qx = sx + 14;
+    const qy = sy + 14;
+    c.fillStyle = "#0F172A";
+    for (let r = 0; r < qr.size; r++) {
+      for (let col = 0; col < qr.size; col++) {
+        if (qr.modules[r][col]) {
+          c.fillRect(qx + (col + quiet) * scale, qy + (r + quiet) * scale, scale, scale);
+        }
+      }
+    }
+
+    // Info block
+    let ty = sy + sh + 42;
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    c.fillStyle = "#1D4ED8";
+    c.font = "800 32px Arial, sans-serif";
+    c.fillText(formatVnd(ctx.netPay), w / 2, ty);
+
+    ty += 34;
+    c.fillStyle = "#0F172A";
+    c.font = "700 20px Arial, sans-serif";
+    c.fillText(String(ctx.item.name || ctx.item.uid).toUpperCase().slice(0, 34), w / 2, ty);
+
+    ty += 28;
+    c.fillStyle = "#475569";
+    c.font = "600 17px Arial, sans-serif";
+    c.fillText(ctx.bankLabel + " \u2022 " + ctx.acc, w / 2, ty);
+
+    if (ctx.info) {
+      ty += 25;
+      c.fillStyle = "#64748B";
+      c.font = "15px Arial, sans-serif";
+      c.fillText(("ND: " + ctx.info).slice(0, 48), w / 2, ty);
+    }
+
+    // Footer bar
+    const fy = cy + ch - 48;
+    c.fillStyle = "#F8FAFC";
+    c.fillRect(cx, fy, cw, 48);
+    c.strokeStyle = "#E2E8F0";
+    c.lineWidth = 1.5;
+    c.setLineDash([6, 5]);
+    c.beginPath();
+    c.moveTo(cx, fy);
+    c.lineTo(cx + cw, fy);
+    c.stroke();
+    c.setLineDash([]);
+
+    c.fillStyle = "#64748B";
+    c.font = "600 14px Arial, sans-serif";
+    c.textBaseline = "middle";
+    c.fillText("Qu\u00e9t b\u1eb1ng m\u1ecdi App ng\u00e2n h\u00e0ng t\u1ea1i Vi\u1ec7t Nam", w / 2, fy + 24);
+    c.restore();
+
+    return canvas;
+  }
+
   function downloadPayslipQrPng() {
     const ctx = getActivePayslipPayContext();
     if (!ctx) return;
     try {
-      const qr = generateQrMatrix(ctx.qrPayload);
-      const scale = 8;
-      const quiet = 4;
-      const qrPx = (qr.size + quiet * 2) * scale;
-      const w = Math.max(480, qrPx + 72);
-      const h = qrPx + 190;
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const c = canvas.getContext("2d");
-      c.fillStyle = "#FFFFFF";
-      c.fillRect(0, 0, w, h);
-
-      c.fillStyle = "#0F172A";
-      c.font = "bold 20px Arial, sans-serif";
-      c.textAlign = "center";
-      c.fillText("CHUY\u1ec2N KHO\u1ea2N L\u01af\u01a0NG", w / 2, 40);
-
-      c.fillStyle = "#2563EB";
-      c.font = "bold 28px Arial, sans-serif";
-      c.fillText(formatVnd(ctx.netPay), w / 2, 76);
-
-      const qx = Math.floor((w - qrPx) / 2);
-      const qy = 94;
-      c.fillStyle = "#0F172A";
-      for (let r = 0; r < qr.size; r++) {
-        for (let col = 0; col < qr.size; col++) {
-          if (qr.modules[r][col]) {
-            c.fillRect(qx + (col + quiet) * scale, qy + (r + quiet) * scale, scale, scale);
-          }
-        }
-      }
-
-      c.fillStyle = "#0F172A";
-      c.font = "bold 17px Arial, sans-serif";
-      c.fillText(String(ctx.item.name || ctx.item.uid), w / 2, qy + qrPx + 30);
-
-      c.fillStyle = "#475569";
-      c.font = "15px Arial, sans-serif";
-      c.fillText(ctx.bankLabel + " \u2022 " + ctx.acc, w / 2, qy + qrPx + 56);
-
-      c.fillStyle = "#94A3B8";
-      c.font = "12px Arial, sans-serif";
-      c.fillText("Chu\u1ea9n VietQR / NAPAS 247", w / 2, qy + qrPx + 80);
-
+      const canvas = buildPayslipQrCanvas(ctx);
       const dataUrl = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = dataUrl;
-      a.download = "QR_Luong_" + slugFilePart(ctx.item.name || ctx.item.uid) + ".png";
+      a.download = "VietQR_Luong_" + slugFilePart(ctx.item.name || ctx.item.uid) + ".png";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      showToast("\u0110\u00e3 l\u01b0u \u1ea3nh m\u00e3 QR v\u1ec1 m\u00e1y.", "ok");
+      showToast("\u0110\u00e3 l\u01b0u \u1ea3nh m\u00e3 VietQR v\u1ec1 m\u00e1y.", "ok");
     } catch (err) {
       showToast("Kh\u00f4ng t\u1ea1o \u0111\u01b0\u1ee3c \u1ea3nh QR l\u00fac n\u00e0y.", "err");
+    }
+  }
+
+  async function sharePayslipQrPng() {
+    const ctx = getActivePayslipPayContext();
+    if (!ctx) return;
+    try {
+      const canvas = buildPayslipQrCanvas(ctx);
+      const fileName = "VietQR_Luong_" + slugFilePart(ctx.item.name || ctx.item.uid) + ".png";
+      const blob = await new Promise(function (resolve) {
+        canvas.toBlob(resolve, "image/png");
+      });
+      if (!blob) throw new Error("blob_failed");
+      const file = (typeof File === "function") ? new File([blob], fileName, { type: "image/png" }) : null;
+      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: "VietQR - " + (ctx.item.name || ctx.item.uid),
+          text: formatVnd(ctx.netPay) + " - " + ctx.bankLabel + " " + ctx.acc
+        });
+        return;
+      }
+      downloadPayslipQrPng();
+      showToast("Tr\u00ecnh duy\u1ec7t n\u00e0y ch\u01b0a h\u1ed7 tr\u1ee3 chia s\u1ebb tr\u1ef1c ti\u1ebfp \u2014 \u0111\u00e3 t\u1ea3i \u1ea3nh VietQR v\u1ec1 m\u00e1y.", "info");
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      showToast("Kh\u00f4ng chia s\u1ebb \u0111\u01b0\u1ee3c \u1ea3nh QR l\u00fac n\u00e0y.", "err");
     }
   }
 
@@ -5179,6 +5402,9 @@
       $("btn-ps-change-payer").addEventListener("click", function () {
         openPayerAppModal(false);
       });
+    }
+    if ($("btn-ps-share-qr")) {
+      $("btn-ps-share-qr").addEventListener("click", sharePayslipQrPng);
     }
     if ($("btn-ps-save-qr")) {
       $("btn-ps-save-qr").addEventListener("click", downloadPayslipQrPng);
