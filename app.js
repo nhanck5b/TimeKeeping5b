@@ -132,6 +132,7 @@
     key: "",
     activeTab: "today",
     payrollMode: "payroll",
+    payrollFilter: "all",
     logFilter: "all",
     logStaffUid: "",
     logFromDate: "",
@@ -144,6 +145,7 @@
     logsTotal: 0,
     logsLoadedOnce: false,
     logsReqSeq: 0,
+    logFilterTimer: null,
     payroll: null,
     payrollLoadedOnce: false,
     imgCache: {},
@@ -386,13 +388,17 @@
     const el = document.createElement("div");
     el.className = "toast" + (kind === "ok" ? " is-ok" : (kind === "err" ? " is-error" : (kind === "warn" ? " is-warn" : "")));
     el.textContent = String(msg || "");
+    el.addEventListener("click", function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
     box.appendChild(el);
     while (box.children.length > 3) {
       box.removeChild(box.firstChild);
     }
+    const dur = (kind === "err" || kind === "warn" || String(msg || "").length > 55) ? 4600 : 3200;
     window.setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 3200);
+    }, dur);
   }
 
   // ==================== LOCALSTORAGE (METADATA ONLY) ====================
@@ -1620,6 +1626,11 @@
     if (sInp) sInp.value = "";
     renderBankGrid("");
     openModal("modal-bank-picker");
+    if (sInp && typeof window !== "undefined" && window.innerWidth >= 900) {
+      window.setTimeout(function () {
+        try { sInp.focus(); } catch (e) {}
+      }, 50);
+    }
   }
 
   // ==================== STATUS PILL HELPER ====================
@@ -2024,6 +2035,41 @@
     if (moreBtn) {
       moreBtn.hidden = !state.logsHasMore;
     }
+    renderLogsFilterSummary();
+  }
+
+  function renderLogsFilterSummary() {
+    const bar = $("logs-filter-summary");
+    const txt = $("logs-filter-text");
+    if (!bar || !txt) return;
+    const hasFilter = Boolean(state.logFilter !== "all" || state.logStaffUid || state.logFromDate || state.logToDate);
+    bar.hidden = !hasFilter;
+    if (hasFilter) {
+      txt.textContent = "\u0110ang hi\u1ec7n " + state.logs.length + " l\u01b0\u1ee3t" + (state.logsHasMore ? "+" : "") + " theo b\u1ed9 l\u1ecdc";
+    }
+  }
+
+  function resetLogFilters() {
+    state.logFilter = "all";
+    state.logStaffUid = "";
+    state.logFromDate = "";
+    state.logToDate = "";
+    if ($("log-staff-filter")) $("log-staff-filter").value = "";
+    if ($("log-from-date")) {
+      $("log-from-date").value = "";
+      syncVnDateInput($("log-from-date"));
+    }
+    if ($("log-to-date")) {
+      $("log-to-date").value = "";
+      syncVnDateInput($("log-to-date"));
+    }
+    if (state.logFilterTimer) {
+      window.clearTimeout(state.logFilterTimer);
+      state.logFilterTimer = null;
+    }
+    syncLogFilterChips();
+    renderLogsFilterSummary();
+    loadLogs(true, false);
   }
 
   function addDaysYmd(ymd, deltaDays) {
@@ -2045,10 +2091,32 @@
     }
   }
 
+  function setLogsLoading(on) {
+    const bar = $("logs-loading-bar");
+    const list = $("log-list");
+    if (bar) bar.hidden = !on;
+    if (list) list.classList.toggle("is-loading-list", Boolean(on));
+  }
+
+  function scheduleLogFilterLoad() {
+    if (state.logFilterTimer) {
+      window.clearTimeout(state.logFilterTimer);
+      state.logFilterTimer = null;
+    }
+    setLogsLoading(true);
+    state.logFilterTimer = window.setTimeout(function () {
+      state.logFilterTimer = null;
+      loadLogs(true, false);
+    }, 180);
+  }
+
   async function loadLogs(reset, silent) {
     const reqSeq = ++state.logsReqSeq;
     const offset = reset ? 0 : state.logsOffset;
     const moreBtn = $("btn-load-more-logs");
+    if (reset && !silent) {
+      setLogsLoading(true);
+    }
     if (!reset && moreBtn) {
       setBtnLoading(moreBtn, true);
       moreBtn.textContent = "\u0110ang t\u1ea3i...";
@@ -2063,6 +2131,9 @@
     };
     const res = await callApi("appGetLogs", payload);
     if (reqSeq !== state.logsReqSeq) return false;
+    if (reset) {
+      setLogsLoading(false);
+    }
     if (!reset && moreBtn) {
       setBtnLoading(moreBtn, false);
       moreBtn.textContent = "Xem th\u00eam nh\u1eadt k\u00fd c\u0169";
@@ -2355,8 +2426,43 @@
   }
 
   // ==================== MANUAL CHECKIN ====================
+  function renderManualTimeChips() {
+    const box = $("man-time-chips");
+    if (!box) return;
+    const shifts = (state.dashboard && state.dashboard.settings && Array.isArray(state.dashboard.settings.shifts))
+      ? state.dashboard.settings.shifts
+      : [];
+    const seen = {};
+    const times = [];
+    for (let i = 0; i < shifts.length && times.length < 4; i++) {
+      const t = String(shifts[i].start || "").trim();
+      if (/^\d{2}:\d{2}$/.test(t) && !seen[t]) {
+        seen[t] = true;
+        times.push(t);
+      }
+    }
+    if (times.length === 0) {
+      times.push("07:00", "12:00", "17:00", "22:00");
+    }
+    let html = '<button type="button" class="reason-chip" data-man-time="now">B\u00e2y gi\u1edd</button>';
+    for (let i = 0; i < times.length; i++) {
+      html += '<button type="button" class="reason-chip tabular" data-man-time="' + escHtml(times[i]) + '">' + escHtml(times[i]) + "</button>";
+    }
+    box.innerHTML = html;
+  }
+
+  function shiftDatetimeLocalMinutes(dtLocalStr, deltaMin) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(dtLocalStr || "").trim());
+    if (!m) return nowDatetimeLocalGmt7();
+    const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]) + deltaMin);
+    const d = new Date(ms);
+    const pad2 = function (n) { return ("0" + n).slice(-2); };
+    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate()) + "T" + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes());
+  }
+
   function openManualModal(prefillUid) {
     populateStaffSelects();
+    renderManualTimeChips();
     state.reqIds.manual = genReqId("man");
     const uidSel = $("man-uid");
     const timeEl = $("man-time");
@@ -2514,15 +2620,43 @@
     }
 
     const items = Array.isArray(p.items) ? p.items : [];
+    const payFiltersEl = $("payroll-filters");
+    if (payFiltersEl) {
+      payFiltersEl.hidden = state.payrollMode !== "payroll";
+      let paidCnt = 0;
+      let unpaidCnt = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].paid) paidCnt++;
+        else unpaidCnt++;
+      }
+      const fBtns = payFiltersEl.querySelectorAll("[data-pay-filter]");
+      for (let i = 0; i < fBtns.length; i++) {
+        const f = fBtns[i].getAttribute("data-pay-filter");
+        const act = f === state.payrollFilter;
+        fBtns[i].classList.toggle("is-active", act);
+        fBtns[i].classList.toggle("active", act);
+        if (f === "all") fBtns[i].textContent = "T\u1ea5t c\u1ea3 (" + items.length + ")";
+        else if (f === "unpaid") fBtns[i].textContent = "Ch\u01b0a tr\u1ea3 (" + unpaidCnt + ")";
+        else if (f === "paid") fBtns[i].textContent = "\u0110\u00e3 tr\u1ea3 (" + paidCnt + ")";
+      }
+    }
 
     // Payroll mode cards
     if (payListEl) {
-      if (items.length === 0) {
-        payListEl.innerHTML = '<div class="empty-card">Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u b\u1ea3ng l\u01b0\u01a1ng</div>';
+      const displayItems = state.payrollFilter === "unpaid"
+        ? items.filter(function (it) { return !it.paid; })
+        : (state.payrollFilter === "paid" ? items.filter(function (it) { return Boolean(it.paid); }) : items);
+      if (displayItems.length === 0) {
+        const emptyMsg = state.payrollFilter === "unpaid"
+          ? "Kh\u00f4ng c\u00f3 nh\u00e2n vi\u00ean ch\u01b0a tr\u1ea3"
+          : (state.payrollFilter === "paid"
+              ? "Ch\u01b0a c\u00f3 nh\u00e2n vi\u00ean n\u00e0o \u0111\u01b0\u1ee3c \u0111\u00e1nh d\u1ea5u \u0111\u00e3 tr\u1ea3"
+              : "Ch\u01b0a c\u00f3 d\u1eef li\u1ec7u b\u1ea3ng l\u01b0\u01a1ng");
+        payListEl.innerHTML = '<div class="empty-card">' + emptyMsg + "</div>";
       } else {
         let html = "";
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i];
+        for (let i = 0; i < displayItems.length; i++) {
+          const it = displayItems[i];
           const avUri = getAvatarUri(it.uid, it.avatar);
           const avHtml = avUri
             ? '<img src="' + escHtml(avUri) + '" alt="' + escHtml(it.name) + '">'
@@ -2598,7 +2732,17 @@
   }
 
   async function loadPayroll(silent) {
+    const bar = $("payroll-loading-bar");
+    const list = $("payroll-list");
+    if (!silent) {
+      if (bar) bar.hidden = false;
+      if (list) list.classList.add("is-loading-list");
+    }
     const res = await callApi("appGetPayroll", {});
+    if (!silent) {
+      if (bar) bar.hidden = true;
+      if (list) list.classList.remove("is-loading-list");
+    }
     if (!res.ok) {
       if (!silent) showToast(res.message, "err");
       return false;
@@ -3228,12 +3372,47 @@
   }
 
   // ==================== ADJUSTMENT MODAL ====================
+  function syncAdjTypeUi(val) {
+    const typeVal = (val === "Th\u01b0\u1edfng" || val === "Ph\u1ea1t") ? val : "\u1ee8ng l\u01b0\u01a1ng";
+    if ($("adj-type")) $("adj-type").value = typeVal;
+    const seg = $("adj-type-seg");
+    if (seg) {
+      const btns = seg.querySelectorAll("[data-adj-type]");
+      for (let i = 0; i < btns.length; i++) {
+        const act = btns[i].getAttribute("data-adj-type") === typeVal;
+        btns[i].classList.toggle("is-active", act);
+        btns[i].classList.toggle("active", act);
+      }
+    }
+    const hint = $("adj-type-hint");
+    if (hint) {
+      if (typeVal === "Th\u01b0\u1edfng") {
+        hint.textContent = "C\u1ed9ng th\u00eam v\u00e0o th\u1ef1c l\u00e3nh k\u1ef3 n\u00e0y";
+        hint.className = "adj-type-hint is-plus";
+      } else if (typeVal === "Ph\u1ea1t") {
+        hint.textContent = "Tr\u1eeb ti\u1ec1n ph\u1ea1t kh\u1ecfi th\u1ef1c l\u00e3nh k\u1ef3 n\u00e0y";
+        hint.className = "adj-type-hint is-minus";
+      } else {
+        hint.textContent = "Tr\u1eeb kho\u1ea3n \u0111\u00e3 \u1ee9ng kh\u1ecfi th\u1ef1c l\u00e3nh k\u1ef3 n\u00e0y";
+        hint.className = "adj-type-hint is-minus";
+      }
+    }
+    const noteEl = $("adj-note");
+    if (noteEl) {
+      if (typeVal === "Th\u01b0\u1edfng") noteEl.placeholder = "V\u00ed d\u1ee5: Th\u01b0\u1edfng doanh thu";
+      else if (typeVal === "Ph\u1ea1t") noteEl.placeholder = "V\u00ed d\u1ee5: \u0110i tr\u1ec5 / l\u00e0m v\u1ee1 \u0111\u1ed3";
+      else noteEl.placeholder = "V\u00ed d\u1ee5: \u1ee8ng ti\u1ec1n gi\u1eefa th\u00e1ng";
+    }
+  }
+
   function openAdjModal(uid) {
     const u = String(uid || state.payslipUid || "").trim().toUpperCase();
     if (!u) return;
     state.reqIds.adj = genReqId("adj");
     $("adj-uid").value = u;
-    $("adj-type").value = "\u1ee8ng l\u01b0\u01a1ng";
+    const titleEl = $("modal-adj-title");
+    if (titleEl) titleEl.textContent = "\u0110i\u1ec1u ch\u1ec9nh \u2014 " + getStaffName(u);
+    syncAdjTypeUi("\u1ee8ng l\u01b0\u01a1ng");
     $("adj-amount").value = "";
     $("adj-note").value = "";
     const btn = $("btn-save-adj");
@@ -3738,6 +3917,7 @@
       html += '<div class="shift-row" data-shift-idx="' + i + '">' +
         '<input type="text" class="input input-compact" data-shift-field="name" maxlength="30" placeholder="T\u00ean ca" value="' + escHtml(sh.name || "") + '">' +
         '<span class="vn-time-24 vn-time-24-compact">' +
+          '<svg viewBox="0 0 24 24" class="icon icon-xs vn-time-ico" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>' +
           '<select class="vn-time-sel tabular" data-shift-part="hh" aria-label="Gi\u1edd b\u1eaft \u0111\u1ea7u ca">' + buildTime24Options(23, 1, shH) + "</select>" +
           '<span class="vn-time-colon" aria-hidden="true">:</span>' +
           '<select class="vn-time-sel tabular" data-shift-part="mm" aria-label="Ph\u00fat b\u1eaft \u0111\u1ea7u ca">' + buildTime24Options(59, 5, shM) + "</select>" +
@@ -3768,6 +3948,10 @@
       const text = state.settingsDirty ? "L\u01b0u c\u00e0i \u0111\u1eb7t \u2022 Ch\u01b0a l\u01b0u" : "L\u01b0u c\u00e0i \u0111\u1eb7t";
       if (lbl) lbl.textContent = text;
       else btn.textContent = text;
+    }
+    const dirtyBar = $("settings-dirty-bar");
+    if (dirtyBar) {
+      dirtyBar.hidden = !(state.settingsDirty && state.activeTab === "settings");
     }
   }
 
@@ -4200,8 +4384,10 @@
     }
 
     const btn = $("btn-save-settings");
+    const btnFloat = $("btn-save-settings-float");
     state.busy.add("save_settings");
     setBtnLoading(btn, true);
+    setBtnLoading(btnFloat, true);
 
     const res = await callApi("appRepairFormulas", {
       mode: "save_settings",
@@ -4209,6 +4395,7 @@
     });
     state.busy.delete("save_settings");
     setBtnLoading(btn, false);
+    setBtnLoading(btnFloat, false);
 
     if (!res.ok) {
       showToast(res.message, "err");
@@ -5437,10 +5624,19 @@
     state.url = "";
     state.key = "";
     state.activeTab = "today";
+    state.payrollFilter = "all";
     state.logFilter = "all";
     state.logStaffUid = "";
     state.logFromDate = "";
     state.logToDate = "";
+    if (state.logFilterTimer) {
+      window.clearTimeout(state.logFilterTimer);
+      state.logFilterTimer = null;
+    }
+    setLogsLoading(false);
+    if ($("payroll-loading-bar")) $("payroll-loading-bar").hidden = true;
+    if ($("payroll-list")) $("payroll-list").classList.remove("is-loading-list");
+    if ($("settings-dirty-bar")) $("settings-dirty-bar").hidden = true;
     state.staffSearch = "";
     state.empQrLink = "";
     state.empQrStaffName = "";
@@ -5513,6 +5709,9 @@
         view.classList.toggle("is-active", t === tabName);
       }
     }
+    try { window.scrollTo(0, 0); } catch (e) {}
+    const dirtyBar = $("settings-dirty-bar");
+    if (dirtyBar) dirtyBar.hidden = !(state.settingsDirty && tabName === "settings");
 
     const navBtns = document.querySelectorAll("#bottom-nav .nav-btn");
     for (let i = 0; i < navBtns.length; i++) {
@@ -5709,6 +5908,50 @@
       });
     }
 
+    // Tab 1 interactive stat cards & quick actions
+    const jumpToTodayLogs = function () {
+      const todayYmd = getTodayYmdGmt7();
+      state.logFilter = "today";
+      state.logStaffUid = "";
+      state.logFromDate = todayYmd;
+      state.logToDate = todayYmd;
+      if ($("log-staff-filter")) $("log-staff-filter").value = "";
+      if ($("log-from-date")) {
+        $("log-from-date").value = todayYmd;
+        syncVnDateInput($("log-from-date"));
+      }
+      if ($("log-to-date")) {
+        $("log-to-date").value = todayYmd;
+        syncVnDateInput($("log-to-date"));
+      }
+      if (state.logFilterTimer) {
+        window.clearTimeout(state.logFilterTimer);
+        state.logFilterTimer = null;
+      }
+      syncLogFilterChips();
+      state.logsLoadedOnce = true;
+      state.lastSyncAt.logs = Date.now();
+      switchTab("logs");
+      loadLogs(true, false);
+    };
+    ["stat-card-swipes", "stat-card-late"].forEach(function (cardId) {
+      const card = $(cardId);
+      if (!card) return;
+      card.addEventListener("click", jumpToTodayLogs);
+      card.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          jumpToTodayLogs();
+        }
+      });
+    });
+    if ($("btn-today-manual")) {
+      $("btn-today-manual").addEventListener("click", function () { openManualModal(""); });
+    }
+    if ($("btn-today-add-staff")) {
+      $("btn-today-add-staff").addEventListener("click", openEnrollGuideModal);
+    }
+
     // Tab 1 delegated actions
     const todayAlerts = $("today-alerts");
     if (todayAlerts) {
@@ -5757,8 +6000,18 @@
           state.logFromDate = "";
           state.logToDate = "";
         }
-        if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
-        if ($("log-to-date")) $("log-to-date").value = state.logToDate;
+        if ($("log-from-date")) {
+          $("log-from-date").value = state.logFromDate;
+          syncVnDateInput($("log-from-date"));
+        }
+        if ($("log-to-date")) {
+          $("log-to-date").value = state.logToDate;
+          syncVnDateInput($("log-to-date"));
+        }
+        if (state.logFilterTimer) {
+          window.clearTimeout(state.logFilterTimer);
+          state.logFilterTimer = null;
+        }
         syncLogFilterChips();
         loadLogs(true, false);
       });
@@ -5769,13 +6022,35 @@
     if (logFromEl) {
       logFromEl.addEventListener("change", function () {
         state.logFromDate = String(logFromEl.value || "").trim();
-        loadLogs(true, false);
+        if (state.logFromDate && state.logToDate && state.logFromDate > state.logToDate) {
+          state.logToDate = state.logFromDate;
+          if (logToEl) {
+            logToEl.value = state.logToDate;
+            syncVnDateInput(logToEl);
+          }
+        }
+        if (state.logFilter === "today" || state.logFilter === "7d") {
+          state.logFilter = "all";
+          syncLogFilterChips();
+        }
+        scheduleLogFilterLoad();
       });
     }
     if (logToEl) {
       logToEl.addEventListener("change", function () {
         state.logToDate = String(logToEl.value || "").trim();
-        loadLogs(true, false);
+        if (state.logFromDate && state.logToDate && state.logFromDate > state.logToDate) {
+          state.logFromDate = state.logToDate;
+          if (logFromEl) {
+            logFromEl.value = state.logFromDate;
+            syncVnDateInput(logFromEl);
+          }
+        }
+        if (state.logFilter === "today" || state.logFilter === "7d") {
+          state.logFilter = "all";
+          syncLogFilterChips();
+        }
+        scheduleLogFilterLoad();
       });
     }
 
@@ -5788,6 +6063,15 @@
     }
 
     if ($("btn-export-logs")) $("btn-export-logs").addEventListener("click", exportLogsExcel);
+    if ($("btn-reset-log-filters")) $("btn-reset-log-filters").addEventListener("click", resetLogFilters);
+    if ($("payroll-filters")) {
+      $("payroll-filters").addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-pay-filter]");
+        if (!chip) return;
+        state.payrollFilter = chip.getAttribute("data-pay-filter") || "all";
+        renderPayroll();
+      });
+    }
 
     const btnOpenManual = $("btn-open-manual");
     if (btnOpenManual) {
@@ -5971,7 +6255,53 @@
     if ($("btn-lb-edit-toggle")) {
       $("btn-lb-edit-toggle").addEventListener("click", function () {
         const box = $("lb-edit-box");
-        if (box) box.hidden = !box.hidden;
+        if (!box) return;
+        box.hidden = !box.hidden;
+        if (!box.hidden) {
+          window.setTimeout(function () {
+            try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {}
+          }, 40);
+        }
+      });
+    }
+    if ($("man-time-chips")) {
+      $("man-time-chips").addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-man-time]");
+        if (!chip) return;
+        const val = chip.getAttribute("data-man-time") || "now";
+        if (val === "now") {
+          setVnDatetime("man", nowDatetimeLocalGmt7());
+        } else {
+          const curDate = ($("man-date") && $("man-date").value) ? $("man-date").value : getTodayYmdGmt7();
+          setVnDatetime("man", curDate + "T" + val);
+        }
+      });
+    }
+    if ($("lb-time-nudge")) {
+      $("lb-time-nudge").addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-lb-nudge]");
+        if (!chip) return;
+        const val = chip.getAttribute("data-lb-nudge") || "now";
+        if (val === "now") {
+          setVnDatetime("lb-edit", nowDatetimeLocalGmt7());
+        } else {
+          const base = ($("lb-edit-time") && $("lb-edit-time").value) ? $("lb-edit-time").value : nowDatetimeLocalGmt7();
+          setVnDatetime("lb-edit", shiftDatetimeLocalMinutes(base, Number(val) || 0));
+        }
+      });
+    }
+    if ($("adj-type-seg")) {
+      $("adj-type-seg").addEventListener("click", function (ev) {
+        const btn = ev.target.closest("[data-adj-type]");
+        if (!btn) return;
+        syncAdjTypeUi(btn.getAttribute("data-adj-type"));
+      });
+    }
+    if ($("adj-amount-chips")) {
+      $("adj-amount-chips").addEventListener("click", function (ev) {
+        const chip = ev.target.closest("[data-adj-amt]");
+        if (!chip || !$("adj-amount")) return;
+        $("adj-amount").value = formatMoneyInputVal(chip.getAttribute("data-adj-amt") || "0");
       });
     }
     if ($("btn-lb-edit-cancel")) {
@@ -5998,7 +6328,7 @@
       $("btn-banner-archive").addEventListener("click", function () {
         runMaintenance(
           "archive",
-          "Ch\u1ed1t v\u00e0 l\u01b0u k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i sang tab L\u01b0u_BL & L\u01b0u_NK, sau \u0111\u00f3 chuy\u1ec3n sang th\u00e1ng ti\u1ebfp theo?",
+          "Ch\u1ed1t k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i \u0111\u1ec3 l\u01b0u l\u1ecbch s\u1eed b\u1ea3ng l\u01b0\u01a1ng & nh\u1eadt k\u00fd v\u00e0o m\u1ee5c K\u1ef3 \u0111\u00e3 ch\u1ed1t (xem l\u1ea1i b\u1ea5t c\u1ee9 l\u00fac n\u00e0o), \u0111\u1ed3ng th\u1eddi d\u1ecdn b\u1edbt nh\u1eadt k\u00fd qu\u00e1 c\u0169 tr\u00ean 40 ng\u00e0y?",
           "btn-banner-archive",
           { advancePeriod: true }
         );
@@ -6057,10 +6387,18 @@
           state.logToDate = state.dashboard.periodEnd || "";
         }
         if ($("log-staff-filter")) $("log-staff-filter").value = uid;
-        if ($("log-from-date")) $("log-from-date").value = state.logFromDate;
-        if ($("log-to-date")) $("log-to-date").value = state.logToDate;
+        if ($("log-from-date")) {
+          $("log-from-date").value = state.logFromDate;
+          syncVnDateInput($("log-from-date"));
+        }
+        if ($("log-to-date")) {
+          $("log-to-date").value = state.logToDate;
+          syncVnDateInput($("log-to-date"));
+        }
         syncLogFilterChips();
         closeModal("modal-payslip");
+        state.logsLoadedOnce = true;
+        state.lastSyncAt.logs = Date.now();
         switchTab("logs");
         loadLogs(true, false);
       });
@@ -6338,6 +6676,14 @@
     });
 
     $("btn-save-settings").addEventListener("click", saveSettings);
+    if ($("btn-save-settings-float")) $("btn-save-settings-float").addEventListener("click", saveSettings);
+    if ($("btn-discard-settings")) {
+      $("btn-discard-settings").addEventListener("click", function () {
+        setSettingsDirty(false);
+        populateSettingsTab(false);
+        showToast("\u0110\u00e3 ho\u00e0n t\u00e1c c\u00e1c thay \u0111\u1ed5i ch\u01b0a l\u01b0u.", "ok");
+      });
+    }
     if ($("btn-open-shifts")) $("btn-open-shifts").addEventListener("click", openShiftsModal);
     if ($("btn-save-shifts")) $("btn-save-shifts").addEventListener("click", saveShiftsFromModal);
     if ($("btn-open-pay-rules")) $("btn-open-pay-rules").addEventListener("click", openPayRulesModal);
@@ -6490,14 +6836,14 @@
     $("btn-archive-period").addEventListener("click", function () {
       runMaintenance(
         "archive",
-        "Ch\u1ed1t v\u00e0 sao l\u01b0u k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i sang tab L\u01b0u_BL & L\u01b0u_NK? D\u00f2ng nh\u1eadt k\u00fd qu\u00e1 c\u0169 (>40 ng\u00e0y tr\u01b0\u1edbc k\u1ef3) s\u1ebd \u0111\u01b0\u1ee3c d\u1ecdn b\u1edbt.",
+        "Ch\u1ed1t k\u1ef3 l\u01b0\u01a1ng hi\u1ec7n t\u1ea1i \u0111\u1ec3 l\u01b0u l\u1ecbch s\u1eed b\u1ea3ng l\u01b0\u01a1ng & nh\u1eadt k\u00fd v\u00e0o m\u1ee5c K\u1ef3 \u0111\u00e3 ch\u1ed1t (xem l\u1ea1i b\u1ea5t c\u1ee9 l\u00fac n\u00e0o)? C\u00e1c l\u01b0\u1ee3t qu\u1eb9t qu\u00e1 c\u0169 (>40 ng\u00e0y tr\u01b0\u1edbc k\u1ef3) s\u1ebd t\u1ef1 \u0111\u1ed9ng d\u1ecdn cho nh\u1eb9 m\u00e1y.",
         "btn-archive-period"
       );
     });
     $("btn-repair-formulas").addEventListener("click", function () {
       runMaintenance(
         "repair",
-        "Kh\u00f4i ph\u1ee5c giao di\u1ec7n v\u00e0 c\u00f4ng th\u1ee9c c\u1ea3 4 tab trong Google Sheets?",
+        "Ki\u1ec3m tra v\u00e0 kh\u00f4i ph\u1ee5c l\u1ea1i to\u00e0n b\u1ed9 c\u00f4ng th\u1ee9c t\u00ednh gi\u1edd, t\u00ednh l\u01b0\u01a1ng b\u1ecb l\u1ed7i trong b\u1ea3ng t\u00ednh?",
         "btn-repair-formulas"
       );
     });
