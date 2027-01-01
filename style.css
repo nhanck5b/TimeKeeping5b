@@ -2787,7 +2787,7 @@ html[data-theme="dark"] .vietqr-frame {
   min-width: 0;
   padding: 8px 10px;
   border-radius: 10px;
-  background: #FFFFFF;
+  background: var(--surface);
   border: 1px solid rgba(4, 120, 87, 0.18);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12.5px;
@@ -2796,6 +2796,12 @@ html[data-theme="dark"] .vietqr-frame {
   word-break: break-all;
   user-select: all;
   -webkit-user-select: all;
+}
+
+html[data-theme="dark"] .new-key-code {
+  background: #0F172A;
+  color: #E2E8F0;
+  border-color: rgba(16, 185, 129, 0.35);
 }
 
 /* ==================== SHARE QUICK-LOGIN QR ==================== */
@@ -2833,7 +2839,7 @@ html[data-theme="dark"] .vietqr-frame {
 .share-qr-caption {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: #334155;
   text-align: center;
   overflow-wrap: break-word;
 }
@@ -4379,4 +4385,222 @@ html[data-theme="dark"] .bank-tile-autofill {
   border-right-color: transparent;
   border-radius: 50%;
   animation: btn-spin 0.65s linear infinite;
+}
+
+.icon-btn.is-loading {
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.icon-btn.is-loading svg {
+  animation: btn-spin 0.75s linear infinite;
+}
+
+/* ==================== IN-APP CONFIRM / PROMPT DIALOG ==================== */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 79;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.confirm-dialog {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 80;
+  width: min(calc(100% - 32px), 390px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.confirm-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.confirm-msg {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+}
+
+.confirm-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.confirm-check-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.confirm-check-row .switch-input {
+  order: 2;
+  flex-shrink: 0;
+}
+
+.confirm-input-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+/* ==================== VIETNAMESE dd/MM/yyyy & 24h HH:mm CONTROLS ==================== */
+.vn-date-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vn-date-wrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.vn-date-compact {
+  min-height: 38px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.vn-date-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vn-date-compact .vn-date-text {
+  font-size: 13px;
+}
+
+.vn-date-text.is-placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.vn-date-ico {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.vn-date-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.vn-dt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.vn-time-24 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vn-time-24:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.vn-time-24-compact {
+  min-height: 38px;
+  padding: 0 5px;
+}
+
+.vn-time-sel {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px 2px;
+  cursor: pointer;
+  outline: none;
+  text-align: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.vn-time-24-compact .vn-time-sel {
+  font-size: 13px;
+  padding: 2px 1px;
+}
+
+.vn-time-sel option {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.vn-time-colon {
+  font-weight: 700;
+  color: var(--text-muted);
+  user-select: none;
 }

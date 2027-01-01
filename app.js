@@ -156,6 +156,9 @@
     empQrLink: "",
     empQrStaffName: "",
     editingStaffUid: "",
+    editingStaffSavedActive: false,
+    confirmResolver: null,
+    confirmPromptWord: "",
     pendingAvatarB64: null,
     pendingStoreLogoB64: undefined,
     draftShifts: [],
@@ -836,7 +839,7 @@
       if (data.storeLogo) {
         avBox.innerHTML = '<img src="' + escHtml(data.storeLogo) + '" alt="Logo">';
       } else {
-        avBox.textContent = getInitials(storeName) || "5B";
+        avBox.textContent = initialsOf(storeName, "5B");
       }
     }
 
@@ -943,7 +946,7 @@
           const isOut = String(lg.type || "").indexOf("Ra") !== -1;
           const badgeCls = isOut ? "pill-neutral" : "pill-ok";
           const hrsText = lg.hours > 0 ? (" \u2022 " + formatHours(lg.hours)) : "";
-          const lateText = lg.lateMin > 0 ? (" \u2022 Tr\u1ec5 " + lg.lateMin + "p") : "";
+          const lateText = (lg.lateMin > 0 && String(lg.status || "").indexOf("Tr\u1ec5") === -1) ? (" \u2022 Tr\u1ec5 " + lg.lateMin + "p") : "";
           const editTag = lg.edited ? '<span class="pill pill-warn">\u0110\u00e3 s\u1eeda gi\u1edd</span>' : "";
           const estTag = lg.estimatedTime ? '<span class="pill pill-warn">Gi\u1edd \u01b0\u1edbc t\u00ednh</span>' : "";
           lHtml += '<div class="emp-log-item">' +
@@ -1033,7 +1036,13 @@
   async function rotateEmployeeLink(uid, btn) {
     const clean = cleanUid(uid);
     if (!clean) return;
-    if (!window.confirm("\u0110\u1ed5i link xem c\u00f4ng m\u1edbi? Link c\u0169 \u0111\u00e3 g\u1eedi cho nh\u00e2n vi\u00ean s\u1ebd b\u1ecb h\u1ee7y ngay l\u1eadp t\u1ee9c.")) return;
+    const dlg = await showAppDialog({
+      title: "\u0110\u1ed5i link xem c\u00f4ng",
+      message: "Link c\u0169 \u0111\u00e3 g\u1eedi cho nh\u00e2n vi\u00ean s\u1ebd b\u1ecb h\u1ee7y ngay l\u1eadp t\u1ee9c v\u00e0 c\u1ea7n g\u1eedi l\u1ea1i link m\u1edbi.",
+      confirmText: "\u0110\u1ed5i link",
+      tone: "primary"
+    });
+    if (!dlg.confirmed) return;
     const link = await fetchEmployeeLink(clean, true, btn);
     if (!link) return;
     state.empQrLink = link;
@@ -1206,6 +1215,178 @@
     return true;
   }
 
+  // ==================== IN-APP CONFIRM / PROMPT DIALOG ====================
+  function showAppDialog(opts) {
+    const o = opts || {};
+    const bd = $("confirm-backdrop");
+    const dlg = $("modal-confirm");
+    if (!bd || !dlg) return Promise.resolve({ confirmed: false, checked: false, value: "" });
+    if (state.confirmResolver) {
+      const prev = state.confirmResolver;
+      state.confirmResolver = null;
+      prev({ confirmed: false, checked: false, value: "" });
+    }
+
+    const titleEl = $("confirm-title");
+    const msgEl = $("confirm-msg");
+    const checkWrap = $("confirm-check-wrap");
+    const checkEl = $("confirm-check");
+    const checkLbl = $("confirm-check-label");
+    const inputWrap = $("confirm-input-wrap");
+    const inputEl = $("confirm-input");
+    const okBtn = $("btn-confirm-ok");
+    const cancelBtn = $("btn-confirm-cancel");
+
+    if (titleEl) titleEl.textContent = o.title || "X\u00e1c nh\u1eadn";
+    if (msgEl) msgEl.textContent = o.message || "";
+
+    if (checkWrap && checkEl && checkLbl) {
+      if (o.checkboxLabel) {
+        checkWrap.hidden = false;
+        checkLbl.textContent = o.checkboxLabel;
+        checkEl.checked = Boolean(o.checkboxChecked);
+      } else {
+        checkWrap.hidden = true;
+        checkEl.checked = false;
+      }
+    }
+
+    state.confirmPromptWord = o.promptWord ? String(o.promptWord).trim().toUpperCase() : "";
+    if (inputWrap && inputEl) {
+      if (o.promptWord) {
+        inputWrap.hidden = false;
+        inputEl.value = "";
+        inputEl.placeholder = o.promptPlaceholder || ("Nh\u1eadp " + o.promptWord);
+      } else {
+        inputWrap.hidden = true;
+        inputEl.value = "";
+      }
+    }
+
+    if (cancelBtn) cancelBtn.textContent = o.cancelText || "H\u1ee7y";
+    if (okBtn) {
+      okBtn.textContent = o.confirmText || "X\u00e1c nh\u1eadn";
+      okBtn.className = "btn " + (o.tone === "danger" ? "btn-danger" : "btn-primary");
+      okBtn.disabled = Boolean(state.confirmPromptWord);
+    }
+
+    bd.hidden = false;
+    dlg.hidden = false;
+    if (o.promptWord && inputEl) {
+      setTimeout(function () { try { inputEl.focus(); } catch (e) {} }, 40);
+    }
+
+    return new Promise(function (resolve) {
+      state.confirmResolver = resolve;
+    });
+  }
+
+  function resolveAppDialog(confirmed) {
+    const bd = $("confirm-backdrop");
+    const dlg = $("modal-confirm");
+    const checkEl = $("confirm-check");
+    const inputEl = $("confirm-input");
+    const checked = Boolean(checkEl && checkEl.checked);
+    const val = inputEl ? String(inputEl.value || "").trim() : "";
+    if (confirmed && state.confirmPromptWord && val.toUpperCase() !== state.confirmPromptWord) {
+      return;
+    }
+    if (bd) bd.hidden = true;
+    if (dlg) dlg.hidden = true;
+    state.confirmPromptWord = "";
+    const res = state.confirmResolver;
+    state.confirmResolver = null;
+    if (res) res({ confirmed: Boolean(confirmed), checked: checked, value: val });
+  }
+
+  // ==================== VIETNAMESE dd/MM/yyyy & 24h HH:mm HELPERS ====================
+  function formatYmdToVn(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || "").trim());
+    return m ? (m[3] + "/" + m[2] + "/" + m[1]) : "";
+  }
+
+  function syncVnDateInput(inp) {
+    if (!inp) return;
+    const wrap = inp.closest ? inp.closest(".vn-date-wrap") : null;
+    if (!wrap) return;
+    const lbl = wrap.querySelector("[data-vn-date-label]");
+    if (!lbl) return;
+    const vn = formatYmdToVn(inp.value);
+    if (vn) {
+      lbl.textContent = vn;
+      lbl.classList.remove("is-placeholder");
+    } else {
+      lbl.textContent = lbl.getAttribute("data-placeholder") || "dd/mm/yyyy";
+      lbl.classList.add("is-placeholder");
+    }
+  }
+
+  function syncAllVnDateInputs() {
+    const list = document.querySelectorAll(".vn-date-native");
+    for (let i = 0; i < list.length; i++) syncVnDateInput(list[i]);
+  }
+
+  function buildTime24Options(maxVal, step, selectedVal) {
+    const pad2 = function (n) { return ("0" + n).slice(-2); };
+    const sel = Number(selectedVal);
+    const vals = [];
+    for (let v = 0; v <= maxVal; v += (step || 1)) vals.push(v);
+    if (isFinite(sel) && sel >= 0 && sel <= maxVal && vals.indexOf(sel) === -1) {
+      vals.push(sel);
+      vals.sort(function (a, b) { return a - b; });
+    }
+    let html = "";
+    for (let i = 0; i < vals.length; i++) {
+      const s = pad2(vals[i]);
+      html += '<option value="' + s + '"' + (vals[i] === sel ? " selected" : "") + ">" + s + "</option>";
+    }
+    return html;
+  }
+
+  function initDatetime24Selects() {
+    const pairs = [
+      ["man-hh", "man-mm"],
+      ["lb-edit-hh", "lb-edit-mm"]
+    ];
+    for (let i = 0; i < pairs.length; i++) {
+      const hhEl = $(pairs[i][0]);
+      const mmEl = $(pairs[i][1]);
+      if (hhEl && !hhEl.options.length) hhEl.innerHTML = buildTime24Options(23, 1, 8);
+      if (mmEl && !mmEl.options.length) mmEl.innerHTML = buildTime24Options(59, 1, 0);
+    }
+  }
+
+  function setVnDatetime(prefix, dtLocalStr) {
+    const dateEl = $(prefix + "-date");
+    const hhEl = $(prefix + "-hh");
+    const mmEl = $(prefix + "-mm");
+    const hiddenEl = $(prefix === "man" ? "man-time" : "lb-edit-time");
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(String(dtLocalStr || "").trim());
+    if (m) {
+      if (dateEl) dateEl.value = m[1];
+      if (hhEl) hhEl.value = m[2];
+      if (mmEl) mmEl.value = m[3];
+      if (hiddenEl) hiddenEl.value = m[1] + "T" + m[2] + ":" + m[3];
+    } else {
+      if (dateEl) dateEl.value = "";
+      if (hiddenEl) hiddenEl.value = "";
+    }
+    syncVnDateInput(dateEl);
+  }
+
+  function syncVnDatetimeHidden(prefix) {
+    const dateEl = $(prefix + "-date");
+    const hhEl = $(prefix + "-hh");
+    const mmEl = $(prefix + "-mm");
+    const hiddenEl = $(prefix === "man" ? "man-time" : "lb-edit-time");
+    if (!hiddenEl) return;
+    const d = dateEl ? String(dateEl.value || "").trim() : "";
+    const h = hhEl ? String(hhEl.value || "00").trim() : "00";
+    const mn = mmEl ? String(mmEl.value || "00").trim() : "00";
+    hiddenEl.value = d ? (d + "T" + h + ":" + mn) : "";
+    syncVnDateInput(dateEl);
+  }
+
   // ==================== MODAL STACK MANAGER ====================
   function syncModalBodyLock() {
     const backdrop = $("modal-backdrop");
@@ -1239,6 +1420,7 @@
       state.payslipUid = "";
     } else if (targetId === "modal-staff") {
       state.editingStaffUid = "";
+      state.editingStaffSavedActive = false;
       state.pendingAvatarB64 = null;
     }
   }
@@ -1253,6 +1435,7 @@
     state.lightboxEventId = "";
     state.payslipUid = "";
     state.editingStaffUid = "";
+    state.editingStaffSavedActive = false;
     state.pendingAvatarB64 = null;
     syncModalBodyLock();
   }
@@ -1979,9 +2162,15 @@
     const editReasonEl = $("lb-edit-reason");
     if (editBox) editBox.hidden = true;
     if (editReasonEl) editReasonEl.value = "";
-    if (editTimeEl && rec.tsIso) {
-      const p = getPartsGmt7(new Date(rec.tsIso));
-      editTimeEl.value = p ? (p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute) : "";
+    if (editTimeEl) {
+      if (rec.tsIso) {
+        const p = getPartsGmt7(new Date(rec.tsIso));
+        setVnDatetime("lb-edit", p ? (p.year + "-" + p.month + "-" + p.day + "T" + p.hour + ":" + p.minute) : "");
+      } else if (rec.time && /^\d{2}:\d{2}/.test(String(rec.time).trim())) {
+        setVnDatetime("lb-edit", getTodayYmdGmt7() + "T" + String(rec.time).trim().slice(0, 5));
+      } else {
+        setVnDatetime("lb-edit", "");
+      }
     }
     if (approveBtn) {
       approveBtn.hidden = !hasFlag;
@@ -1991,17 +2180,21 @@
 
     const timeText = rec.tsIso ? formatDisplayDateTime(rec.tsIso) : (rec.time || "--");
     const pill = statusPillInfo(rec.status || (hasFlag ? "C\u1ea7n ki\u1ec3m tra" : "--"), rec.flag, rec.approved);
-    let initNote = "";
+    let baseNote = "";
     if (rec.edited && rec.note) {
-      initNote = "L\u1ecbch s\u1eed s\u1eeda gi\u1edd: " + rec.note;
+      baseNote = "L\u1ecbch s\u1eed s\u1eeda gi\u1edd: " + rec.note;
     } else if (rec.estimatedTime) {
-      initNote = "Gi\u1edd \u01b0\u1edbc t\u00ednh do m\u1ea5t \u0111i\u1ec7n/m\u1ea1ng l\u00fac qu\u1eb9t \u2014 h\u00e3y ki\u1ec3m tra v\u00e0 b\u1ea5m S\u1eeda gi\u1edd n\u1ebfu c\u1ea7n.";
+      baseNote = "Gi\u1edd \u01b0\u1edbc t\u00ednh do m\u1ea5t \u0111i\u1ec7n/m\u1ea1ng l\u00fac qu\u1eb9t \u2014 h\u00e3y ki\u1ec3m tra v\u00e0 b\u1ea5m S\u1eeda gi\u1edd n\u1ebfu c\u1ea7n.";
     } else if (rec.note) {
-      initNote = "Ghi ch\u00fa: " + rec.note;
-    } else if (shouldFetchImg) {
-      initNote = "\u0110ang t\u1ea3i \u1ea3nh ch\u1ea5m c\u00f4ng...";
-    } else if (!existingImg && !rec.hasImg && found.source === "log") {
-      initNote = "L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.";
+      baseNote = "Ghi ch\u00fa: " + rec.note;
+    }
+    let initNote = baseNote;
+    if (!initNote) {
+      if (shouldFetchImg) {
+        initNote = "\u0110ang t\u1ea3i \u1ea3nh ch\u1ea5m c\u00f4ng...";
+      } else if (!existingImg && !rec.hasImg && found.source === "log") {
+        initNote = "L\u01b0\u1ee3t n\u00e0y kh\u00f4ng c\u00f3 \u1ea3nh ch\u1ea5m c\u00f4ng.";
+      }
     }
     if (metaEl) metaEl.innerHTML = buildLightboxMetaHtml(rec, timeText, pill, initNote);
 
@@ -2025,7 +2218,9 @@
         photoEmptyText.textContent = "Kh\u00f4ng c\u00f2n \u1ea3nh";
       }
       if (metaEl) {
-        const noteLine = finalImg ? "" : "\u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u tr\u00ean m\u00e1y ch\u1ee7.";
+        const noteLine = finalImg
+          ? baseNote
+          : (baseNote ? (baseNote + " \u2022 \u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u.") : "\u1ea2nh \u0111\u00e3 \u0111\u01b0\u1ee3c d\u1ecdn ho\u1eb7c kh\u00f4ng l\u01b0u tr\u00ean m\u00e1y ch\u1ee7.");
         metaEl.innerHTML = buildLightboxMetaHtml(rec, timeText, pill, noteLine);
       }
     }
@@ -2096,9 +2291,13 @@
   async function deleteLogFromLightbox() {
     const id = state.lightboxEventId;
     if (!id || state.busy.has("del_log_" + id)) return;
-    if (!window.confirm("X\u00f3a l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng n\u00e0y? H\u1ec7 th\u1ed1ng s\u1ebd t\u1ef1 gh\u00e9p l\u1ea1i c\u00e1c ca li\u00ean quan.")) {
-      return;
-    }
+    const dlg = await showAppDialog({
+      title: "X\u00f3a l\u01b0\u1ee3t ch\u1ea5m c\u00f4ng",
+      message: "H\u1ec7 th\u1ed1ng s\u1ebd x\u00f3a l\u01b0\u1ee3t n\u00e0y v\u00e0 t\u1ef1 gh\u00e9p l\u1ea1i c\u00e1c ca li\u00ean quan.",
+      confirmText: "X\u00f3a l\u01b0\u1ee3t",
+      tone: "danger"
+    });
+    if (!dlg.confirmed) return;
     const btn = $("btn-lb-delete");
     state.busy.add("del_log_" + id);
     setBtnLoading(btn, true);
@@ -2163,7 +2362,7 @@
     const timeEl = $("man-time");
     const noteEl = $("man-note");
     if (uidSel && prefillUid) uidSel.value = String(prefillUid).toUpperCase();
-    if (timeEl) timeEl.value = nowDatetimeLocalGmt7();
+    if (timeEl) setVnDatetime("man", nowDatetimeLocalGmt7());
     if (noteEl) noteEl.value = "";
     const btn = $("btn-save-manual");
     if (btn) btn.disabled = false;
@@ -3173,6 +3372,7 @@
       wageEl.value = formatMoneyInputVal(existing.wage || 0);
       shiftEl.value = existing.shiftStd || "";
       const isInactive = String(existing.status || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
+      state.editingStaffSavedActive = Boolean(!isInactive && existing.uid.indexOf("OLD_") !== 0);
       statusEl.value = isInactive
         ? "\u25CF T\u1ea1m ngh\u1ec9"
         : "\u25CF \u0110ang l\u00e0m";
@@ -3210,6 +3410,7 @@
       else avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
       if (reclaimBtn) reclaimBtn.hidden = true;
+      state.editingStaffSavedActive = false;
       if (empBox) empBox.hidden = true;
       if (delBtn) {
         delBtn.hidden = false;
@@ -3226,6 +3427,7 @@
       avPreview.removeAttribute("src");
       if (repBtn) repBtn.hidden = true;
       if (reclaimBtn) reclaimBtn.hidden = true;
+      state.editingStaffSavedActive = false;
       if (empBox) empBox.hidden = true;
       if (delBtn) delBtn.hidden = true;
     }
@@ -3241,7 +3443,13 @@
     const msg = "Thu h\u1ed3i th\u1ebb v\u1eadt l\u00fd " + uid + " c\u1ee7a " + getStaffName(uid) + "?\n\n" +
       "\u2022 B\u1ea3ng l\u01b0\u01a1ng v\u00e0 gi\u1edd c\u00f4ng c\u0169 c\u1ee7a nh\u00e2n vi\u00ean n\u00e0y \u0111\u01b0\u1ee3c chuy\u1ec3n sang m\u00e3 l\u01b0u tr\u1eef ri\u00eang (gi\u1eef nguy\u00ean \u0111\u1ec3 tr\u1ea3 l\u01b0\u01a1ng).\n" +
       "\u2022 Th\u1ebb v\u1eadt l\u00fd " + uid + " s\u1ebd \u0111\u01b0\u1ee3c gi\u1ea3i ph\u00f3ng ngay \u0111\u1ec3 n\u1ea1p cho nh\u00e2n vi\u00ean m\u1edbi (kh\u00f4ng tr\u1ed9n c\u00f4ng).";
-    if (!window.confirm(msg)) return;
+    const dlg = await showAppDialog({
+      title: "Thu h\u1ed3i th\u1ebb nh\u00e2n vi\u00ean",
+      message: msg,
+      confirmText: "Thu h\u1ed3i th\u1ebb",
+      tone: "primary"
+    });
+    if (!dlg.confirmed) return;
     const btn = $("btn-reclaim-card");
     state.busy.add("reclaim_" + uid);
     setBtnLoading(btn, true);
@@ -3272,9 +3480,13 @@
           ((Number(pItem.adjTotal) || 0) !== 0 ? (" v\u00e0 \u0111i\u1ec1u ch\u1ec9nh " + formatSignedVnd(pItem.adjTotal)) : "") +
           " trong k\u1ef3 l\u01b0\u01a1ng n\u00e0y.\n\nKhuy\u1ebfn ngh\u1ecb ch\u1ecdn tr\u1ea1ng th\u00e1i \"T\u1ea1m ngh\u1ec9\" thay v\u00ec x\u00f3a \u0111\u1ec3 gi\u1eef nguy\u00ean l\u1ecbch s\u1eed l\u01b0\u01a1ng v\u00e0 tr\u00e1nh nh\u1ea7m l\u1eabn khi t\u00e1i s\u1eed d\u1ee5ng th\u1ebb v\u1eadt l\u00fd.\n\nB\u1ea1n v\u1eabn ch\u1eafc ch\u1eafn mu\u1ed1n X\u00d3A?")
       : ("X\u00f3a nh\u00e2n vi\u00ean " + getStaffName(uid) + " (" + uid + ")?\n\nTh\u1ebb n\u00e0y s\u1ebd b\u1ecb kh\u00f3a ch\u1ea5m c\u00f4ng ngay l\u1eadp t\u1ee9c.");
-    if (!window.confirm(confirmMsg)) {
-      return;
-    }
+    const dlg = await showAppDialog({
+      title: "X\u00f3a nh\u00e2n vi\u00ean",
+      message: confirmMsg,
+      confirmText: "X\u00f3a",
+      tone: "danger"
+    });
+    if (!dlg.confirmed) return;
     const delBtn = $("btn-delete-staff");
     state.busy.add("del_staff_" + uid);
     setBtnLoading(delBtn, true);
@@ -3294,7 +3506,13 @@
   async function deleteAdjustment(adjId) {
     const id = String(adjId || "").trim();
     if (!id || state.busy.has("del_adj_" + id)) return;
-    if (!window.confirm("X\u00f3a kho\u1ea3n \u0111i\u1ec1u ch\u1ec9nh n\u00e0y?")) return;
+    const dlg = await showAppDialog({
+      title: "X\u00f3a kho\u1ea3n \u0111i\u1ec1u ch\u1ec9nh",
+      message: "B\u1ea1n c\u00f3 ch\u1eafc mu\u1ed1n x\u00f3a kho\u1ea3n th\u01b0\u1edfng / ph\u1ea1t / \u1ee9ng n\u00e0y?",
+      confirmText: "X\u00f3a",
+      tone: "danger"
+    });
+    if (!dlg.confirmed) return;
     state.busy.add("del_adj_" + id);
     const res = await callApi("appDeleteAdjustment", { adjId: id });
     state.busy.delete("del_adj_" + id);
@@ -3514,9 +3732,16 @@
     for (let i = 0; i < shifts.length; i++) {
       const sh = shifts[i];
       const disDel = shifts.length <= 1 ? " disabled" : "";
+      const tm = /^(\d{2}):(\d{2})$/.exec(String(sh.start || "07:00").trim());
+      const shH = tm ? Number(tm[1]) : 7;
+      const shM = tm ? Number(tm[2]) : 0;
       html += '<div class="shift-row" data-shift-idx="' + i + '">' +
         '<input type="text" class="input input-compact" data-shift-field="name" maxlength="30" placeholder="T\u00ean ca" value="' + escHtml(sh.name || "") + '">' +
-        '<input type="time" class="input input-compact tabular" data-shift-field="start" value="' + escHtml(sh.start || "07:00") + '">' +
+        '<span class="vn-time-24 vn-time-24-compact">' +
+          '<select class="vn-time-sel tabular" data-shift-part="hh" aria-label="Gi\u1edd b\u1eaft \u0111\u1ea7u ca">' + buildTime24Options(23, 1, shH) + "</select>" +
+          '<span class="vn-time-colon" aria-hidden="true">:</span>' +
+          '<select class="vn-time-sel tabular" data-shift-part="mm" aria-label="Ph\u00fat b\u1eaft \u0111\u1ea7u ca">' + buildTime24Options(59, 5, shM) + "</select>" +
+        "</span>" +
         '<button type="button" class="shift-del-btn" data-action="del-shift" data-shift-idx="' + i + '" aria-label="X\u00f3a ca"' + disDel + ">" + SVG.trash + "</button>" +
       "</div>";
     }
@@ -3553,6 +3778,8 @@
       $("set-store-name").value = s.storeName || "";
       $("set-period-start").value = s.periodStart || "";
       $("set-period-end").value = s.periodEnd || "";
+      syncVnDateInput($("set-period-start"));
+      syncVnDateInput($("set-period-end"));
       $("set-late-en").checked = Boolean(s.lateEnabled);
       if (Array.isArray(s.shifts) && s.shifts.length >= 1) {
         state.draftShifts = s.shifts.map(function (it) {
@@ -3777,8 +4004,13 @@
     let html = "";
     for (let i = 0; i < days.length; i++) {
       const sd = days[i];
+      const vnDate = formatYmdToVn(sd.date || "");
       html += '<div class="special-day-row" data-sd-idx="' + i + '">' +
-        '<input type="date" class="input input-compact tabular" data-sd-field="date" value="' + escHtml(sd.date || "") + '">' +
+        '<span class="vn-date-wrap vn-date-compact">' +
+          '<span class="vn-date-text tabular' + (vnDate ? "" : " is-placeholder") + '" data-vn-date-label data-placeholder="dd/mm/yyyy">' + escHtml(vnDate || "dd/mm/yyyy") + "</span>" +
+          '<svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5"></rect><path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path></svg>' +
+          '<input type="date" class="vn-date-native" data-sd-field="date" value="' + escHtml(sd.date || "") + '" aria-label="Ng\u00e0y l\u1ec5">' +
+        "</span>" +
         '<input type="text" class="input input-compact" data-sd-field="label" maxlength="40" placeholder="T\u00ean ng\u00e0y l\u1ec5" value="' + escHtml(sd.label || "") + '">' +
         '<input type="number" class="input input-compact tabular" data-sd-field="mult" min="1" max="5" step="0.1" value="' + escHtml(String(sd.mult || 2)) + '">' +
         '<button type="button" class="shift-del-btn" data-action="del-sd" data-sd-idx="' + i + '" aria-label="X\u00f3a ng\u00e0y">' + SVG.trash + "</button>" +
@@ -4020,16 +4252,31 @@
     showToast(logoValue ? "\u0110\u00e3 c\u1eadp nh\u1eadt logo qu\u00e1n." : "\u0110\u00e3 g\u1ee1 logo qu\u00e1n.", "ok");
   }
 
-  async function runMaintenance(mode, confirmMsg, btnId, extraPayload) {
+  async function runMaintenance(mode, confirmMsg, btnId, extraPayload, confirmOpts) {
     if (state.busy.has("maint_" + mode)) return;
-    if (confirmMsg && !window.confirm(confirmMsg)) return;
-
     const payload = Object.assign({}, extraPayload || {});
+
+    if (confirmMsg || confirmOpts) {
+      const dlgOpts = Object.assign({
+        title: "X\u00e1c nh\u1eadn",
+        message: confirmMsg || "",
+        confirmText: "X\u00e1c nh\u1eadn",
+        tone: (mode === "clean_attendance" || mode === "reset_all") ? "danger" : "primary"
+      }, confirmOpts || {});
+      if (mode === "archive") {
+        dlgOpts.title = "Ch\u1ed1t k\u1ef3 l\u01b0\u01a1ng";
+        dlgOpts.confirmText = "Ch\u1ed1t k\u1ef3";
+        dlgOpts.checkboxLabel = "T\u1ef1 \u0111\u1ed9ng chuy\u1ec3n ng\u00e0y k\u1ef3 l\u01b0\u01a1ng sang th\u00e1ng ti\u1ebfp theo";
+        dlgOpts.checkboxChecked = true;
+      }
+      const dlg = await showAppDialog(dlgOpts);
+      if (!dlg.confirmed) return;
+      if (mode === "archive") payload.advancePeriod = Boolean(dlg.checked);
+    }
+
     if (mode === "prune") {
       const daysVal = Number($("set-retention").value);
       if (isFinite(daysVal) && daysVal >= 0) payload.days = Math.round(daysVal);
-    } else if (mode === "archive") {
-      payload.advancePeriod = window.confirm("T\u1ef1 \u0111\u1ed9ng chuy\u1ec3n ng\u00e0y k\u1ef3 l\u01b0\u01a1ng sang th\u00e1ng ti\u1ebfp theo lu\u00f4n kh\u00f4ng?\n\n(OK = Chuy\u1ec3n th\u00e1ng m\u1edbi \u2022 Cancel = Gi\u1eef nguy\u00ean ng\u00e0y k\u1ef3)");
     }
 
     const btn = $(btnId);
@@ -4451,7 +4698,7 @@
       const lh = Number(l.hours) || 0;
       const ll = Number(l.lateMin) || 0;
       logHours += lh;
-      if (ll > 0) logLate++;
+      logLate += ll;
       logData.push([l.date, l.time, l.uid, l.name, l.type, lh, ll, l.status, l.note || ""]);
     });
 
@@ -4539,7 +4786,7 @@
       const lh = Number(l.hours) || 0;
       const ll = Number(l.lateMin) || 0;
       logHours += lh;
-      if (ll > 0) logLate++;
+      logLate += ll;
       logData.push([l.date, l.time, l.uid, l.name, l.type, lh, ll, l.status, l.note || ""]);
     });
     const fname = "NhatKy_" + slugFilePart(d.storeName) + "_" + getTodayYmdGmt7() + ".xlsx";
@@ -5120,9 +5367,13 @@
   // Two-phase anti-lockout admin key rotation
   async function rotateAdminKey() {
     if (state.busy.has("rotate_key")) return;
-    if (!window.confirm("\u0110\u1ed5i m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd m\u1edbi? M\u00e3 QR c\u0169 s\u1ebd h\u1ebft hi\u1ec7u l\u1ef1c ngay sau khi \u0111\u1ed5i.")) {
-      return;
-    }
+    const dlg = await showAppDialog({
+      title: "\u0110\u1ed5i m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd",
+      message: "M\u00e3 QR v\u00e0 link \u0111\u0103ng nh\u1eadp c\u0169 s\u1ebd h\u1ebft hi\u1ec7u l\u1ef1c ngay sau khi \u0111\u1ed5i.",
+      confirmText: "\u0110\u1ed5i kh\u00f3a",
+      tone: "danger"
+    });
+    if (!dlg.confirmed) return;
 
     const newKey = genStrongKeyHex(16); // 32 hex chars >= 24 required by Code.gs
     const btn = $("btn-rotate-key");
@@ -5172,15 +5423,28 @@
     showToast("\u0110\u00e3 \u0111\u1ed5i m\u00e3 kh\u00f3a qu\u1ea3n l\u00fd. H\u00e3y sao ch\u00e9p l\u01b0u d\u1ef1 ph\u00f2ng.", "ok");
   }
 
-  function logout() {
-    if (!window.confirm("\u0110\u0103ng xu\u1ea5t kh\u1ecfi thi\u1ebft b\u1ecb n\u00e0y? B\u1ea1n s\u1ebd c\u1ea7n qu\u00e9t QR ho\u1eb7c nh\u1eadp l\u1ea1i m\u00e3 kh\u00f3a \u0111\u1ec3 v\u00e0o l\u1ea1i.")) {
-      return;
-    }
+  async function logout() {
+    const dlg = await showAppDialog({
+      title: "\u0110\u0103ng xu\u1ea5t",
+      message: "B\u1ea1n s\u1ebd c\u1ea7n qu\u00e9t QR ho\u1eb7c nh\u1eadp l\u1ea1i m\u00e3 kh\u00f3a \u0111\u1ec3 v\u00e0o l\u1ea1i thi\u1ebft b\u1ecb n\u00e0y.",
+      confirmText: "\u0110\u0103ng xu\u1ea5t",
+      tone: "danger"
+    });
+    if (!dlg.confirmed) return;
     clearAllStorage();
     closeAllModals();
 
     state.url = "";
     state.key = "";
+    state.activeTab = "today";
+    state.logFilter = "all";
+    state.logStaffUid = "";
+    state.logFromDate = "";
+    state.logToDate = "";
+    state.staffSearch = "";
+    state.empQrLink = "";
+    state.empQrStaffName = "";
+    state.editingStaffSavedActive = false;
     state.dashboard = null;
     state.logs = [];
     state.logsOffset = 0;
@@ -5199,8 +5463,33 @@
 
     const authUrl = $("auth-url");
     const authKey = $("auth-key");
+    const authQuick = $("auth-quick-link");
+    const staffSearchEl = $("staff-search");
+    const logFromEl = $("log-from-date");
+    const logToEl = $("log-to-date");
+    const empQrBox = $("emp-qr-svg");
     if (authUrl) authUrl.value = "";
     if (authKey) authKey.value = "";
+    if (authQuick) authQuick.value = "";
+    if (staffSearchEl) staffSearchEl.value = "";
+    if (logFromEl) { logFromEl.value = ""; syncVnDateInput(logFromEl); }
+    if (logToEl) { logToEl.value = ""; syncVnDateInput(logToEl); }
+    if (empQrBox) empQrBox.innerHTML = "";
+    const resetTabs = ["today", "logs", "payroll", "settings"];
+    for (let i = 0; i < resetTabs.length; i++) {
+      const t = resetTabs[i];
+      const view = $("tab-" + t);
+      if (view) {
+        view.hidden = t !== "today";
+        view.classList.toggle("is-active", t === "today");
+      }
+    }
+    const navBtns = document.querySelectorAll("#bottom-nav .nav-btn");
+    for (let i = 0; i < navBtns.length; i++) {
+      const isAct = navBtns[i].getAttribute("data-tab") === "today";
+      navBtns[i].classList.toggle("is-active", isAct);
+      navBtns[i].classList.toggle("active", isAct);
+    }
     const newKeyBox = $("set-new-key-box");
     if (newKeyBox) newKeyBox.hidden = true;
     const shareQrBox = $("share-qr-svg");
@@ -5616,9 +5905,60 @@
       closeModal(sheet ? sheet.id : undefined);
     });
 
+    // In-app confirm / prompt dialog controls
+    if ($("btn-confirm-ok")) $("btn-confirm-ok").addEventListener("click", function () { resolveAppDialog(true); });
+    if ($("btn-confirm-cancel")) $("btn-confirm-cancel").addEventListener("click", function () { resolveAppDialog(false); });
+    if ($("confirm-backdrop")) $("confirm-backdrop").addEventListener("click", function () { resolveAppDialog(false); });
+    if ($("confirm-input")) {
+      $("confirm-input").addEventListener("input", function () {
+        const okBtn = $("btn-confirm-ok");
+        if (!okBtn || !state.confirmPromptWord) return;
+        okBtn.disabled = String($("confirm-input").value || "").trim().toUpperCase() !== state.confirmPromptWord;
+      });
+      $("confirm-input").addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          resolveAppDialog(true);
+        }
+      });
+    }
+
+    // Delegated Vietnamese dd/MM/yyyy date input sync + picker trigger
+    document.addEventListener("input", function (ev) {
+      if (ev.target && ev.target.classList && ev.target.classList.contains("vn-date-native")) {
+        syncVnDateInput(ev.target);
+      }
+    });
+    document.addEventListener("change", function (ev) {
+      if (ev.target && ev.target.classList && ev.target.classList.contains("vn-date-native")) {
+        syncVnDateInput(ev.target);
+      }
+    });
+    document.addEventListener("click", function (ev) {
+      const inp = ev.target && ev.target.classList && ev.target.classList.contains("vn-date-native") ? ev.target : null;
+      if (inp && typeof inp.showPicker === "function") {
+        try { inp.showPicker(); } catch (e) {}
+      }
+    });
+
+    // Sync 24h date/time composites -> hidden ISO-like value
+    ["man", "lb-edit"].forEach(function (prefix) {
+      ["date", "hh", "mm"].forEach(function (part) {
+        const el = $(prefix + "-" + part);
+        if (el) {
+          el.addEventListener("change", function () { syncVnDatetimeHidden(prefix); });
+          el.addEventListener("input", function () { syncVnDatetimeHidden(prefix); });
+        }
+      });
+    });
+
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === "Escape" && state.modalStack.length > 0) {
-        closeModal();
+      if (ev.key === "Escape") {
+        if (state.confirmResolver) {
+          resolveAppDialog(false);
+          return;
+        }
+        if (state.modalStack.length > 0) closeModal();
       }
     });
 
@@ -5827,7 +6167,7 @@
         const isEdit = Boolean(state.editingStaffUid && state.editingStaffUid.indexOf("OLD_") !== 0);
         const isInactive = String($("stf-status").value || "").indexOf("T\u1ea1m ngh\u1ec9") !== -1;
         if (rc) rc.hidden = !(isEdit && isInactive);
-        if (eb) eb.hidden = !(isEdit && !isInactive);
+        if (eb) eb.hidden = !(state.editingStaffSavedActive && !isInactive);
       });
     }
     if ($("btn-delete-staff")) {
@@ -5885,8 +6225,14 @@
       });
     }
     if (logoClearBtn) {
-      logoClearBtn.addEventListener("click", function () {
-        if (!window.confirm("G\u1ee1 logo qu\u00e1n v\u00e0 quay v\u1ec1 ch\u1eef vi\u1ebft t\u1eaft?")) return;
+      logoClearBtn.addEventListener("click", async function () {
+        const dlg = await showAppDialog({
+          title: "G\u1ee1 logo qu\u00e1n",
+          message: "Logo qu\u00e1n s\u1ebd \u0111\u01b0\u1ee3c g\u1ee1 v\u00e0 quay v\u1ec1 ch\u1eef vi\u1ebft t\u1eaft.",
+          confirmText: "G\u1ee1 logo",
+          tone: "danger"
+        });
+        if (!dlg.confirmed) return;
         saveStoreLogoImmediately("");
       });
     }
@@ -5915,6 +6261,8 @@
         const pad2 = function (v) { return ("0" + v).slice(-2); };
         $("set-period-start").value = yy + "-" + pad2(mm) + "-01";
         $("set-period-end").value = yy + "-" + pad2(mm) + "-" + pad2(lastDay);
+        syncVnDateInput($("set-period-start"));
+        syncVnDateInput($("set-period-end"));
         setSettingsDirty(true);
         showToast("\u0110\u00e3 \u0111i\u1ec1n k\u1ef3 th\u00e1ng " + pad2(mm) + "/" + yy + ". B\u1ea5m L\u01b0u c\u00e0i \u0111\u1eb7t \u0111\u1ec3 \u00e1p d\u1ee5ng.", "ok");
       });
@@ -5945,6 +6293,17 @@
         const field = ev.target.getAttribute("data-shift-field");
         if (!state.draftShifts[idx] || !field) return;
         state.draftShifts[idx][field] = ev.target.value;
+        setSettingsDirty(true);
+      });
+      shiftsListEl.addEventListener("change", function (ev) {
+        const row = ev.target.closest("[data-shift-idx]");
+        if (!row) return;
+        const idx = Number(row.getAttribute("data-shift-idx"));
+        const part = ev.target.getAttribute("data-shift-part");
+        if (!state.draftShifts[idx] || !part) return;
+        const hhSel = row.querySelector("[data-shift-part='hh']");
+        const mmSel = row.querySelector("[data-shift-part='mm']");
+        state.draftShifts[idx].start = (hhSel ? hhSel.value : "07") + ":" + (mmSel ? mmSel.value : "00");
         setSettingsDirty(true);
       });
       shiftsListEl.addEventListener("click", function (ev) {
@@ -6153,13 +6512,19 @@
     }
     if ($("btn-reset-all")) {
       $("btn-reset-all").addEventListener("click", function () {
-        const typed = window.prompt("C\u1ea2NH B\u00c1O: X\u00f3a S\u1ea0CH c\u1ea3 Nh\u00e2n Vi\u00ean, \u1ea2nh g\u1ed1c, Nh\u1eadt K\u00fd & \u0110i\u1ec1u ch\u1ec9nh (gi\u1eef Logo qu\u00e1n & Kh\u00f3a).\n\nNh\u1eadp ch\u1eef XOA \u0111\u1ec3 x\u00e1c nh\u1eadn:");
-        if (typed === null) return;
-        if (String(typed).trim().toUpperCase() !== "XOA") {
-          showToast("\u0110\u00e3 h\u1ee7y (ch\u01b0a nh\u1eadp \u0111\u00fang ch\u1eef XOA).", "warn");
-          return;
-        }
-        runMaintenance("reset_all", "", "btn-reset-all", { confirm: "XOA" });
+        runMaintenance(
+          "reset_all",
+          "C\u1ea2NH B\u00c1O: X\u00f3a S\u1ea0CH c\u1ea3 Nh\u00e2n Vi\u00ean, \u1ea2nh g\u1ed1c, Nh\u1eadt K\u00fd & \u0110i\u1ec1u ch\u1ec9nh (gi\u1eef Logo qu\u00e1n & Kh\u00f3a).\n\nNh\u1eadp ch\u1eef XOA b\u00ean d\u01b0\u1edbi \u0111\u1ec3 x\u00e1c nh\u1eadn:",
+          "btn-reset-all",
+          { confirm: "XOA" },
+          {
+            title: "Reset tr\u1eafng to\u00e0n b\u1ed9",
+            promptWord: "XOA",
+            promptPlaceholder: "Nh\u1eadp ch\u1eef XOA \u0111\u1ec3 x\u00e1c nh\u1eadn",
+            confirmText: "X\u00f3a s\u1ea1ch",
+            tone: "danger"
+          }
+        );
       });
     }
     $("btn-open-share-login").addEventListener("click", openShareLoginModal);
@@ -6177,8 +6542,14 @@
     // Online/offline live header dot + instant resume auto-sync
     const onWakeSync = function () {
       if (document.hidden) return;
-      renderHeader();
       const now = Date.now();
+      if (state.empMode) {
+        if ((now - state.lastFocusSyncAt) < 15000) return;
+        state.lastFocusSyncAt = now;
+        loadEmployeePortal();
+        return;
+      }
+      renderHeader();
       if ((now - state.lastFocusSyncAt) < 5000) return;
       state.lastFocusSyncAt = now;
       syncActiveTabSilent(true);
@@ -6187,6 +6558,12 @@
     window.addEventListener("focus", onWakeSync);
     document.addEventListener("visibilitychange", onWakeSync);
     window.addEventListener("offline", renderHeader);
+    window.addEventListener("hashchange", function () {
+      const h = String(window.location.hash || "");
+      if (/(?:^#|&)(?:emp|cfg)=/.test(h) || state.empMode) {
+        window.location.reload();
+      }
+    });
   }
 
   // ==================== BOOTSTRAP ====================
@@ -6196,6 +6573,8 @@
     applyThemePref(savedTheme);
     setSettingsDirty(false);
     initIosPwaHint();
+    initDatetime24Selects();
+    syncAllVnDateInputs();
     renderSelectedBankTrigger("");
     bindEvents();
 

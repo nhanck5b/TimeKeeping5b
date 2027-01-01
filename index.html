@@ -27,7 +27,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=221">
+  <link rel="stylesheet" href="style.css?v=223">
 </head>
 <body>
   <svg class="svg-defs" aria-hidden="true" focusable="false">
@@ -343,11 +343,25 @@
             <div class="toolbar-row form-row-2">
               <label class="field-inline">
                 <span class="sr-only">Từ ngày</span>
-                <input id="log-from-date" class="input input-compact tabular" type="date" aria-label="Từ ngày">
+                <span class="vn-date-wrap vn-date-compact">
+                  <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="Từ ngày">Từ ngày</span>
+                  <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                    <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+                  </svg>
+                  <input id="log-from-date" class="vn-date-native" type="date" aria-label="Từ ngày">
+                </span>
               </label>
               <label class="field-inline">
                 <span class="sr-only">Đến ngày</span>
-                <input id="log-to-date" class="input input-compact tabular" type="date" aria-label="Đến ngày">
+                <span class="vn-date-wrap vn-date-compact">
+                  <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="Đến ngày">Đến ngày</span>
+                  <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                    <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+                  </svg>
+                  <input id="log-to-date" class="vn-date-native" type="date" aria-label="Đến ngày">
+                </span>
               </label>
             </div>
             <div class="toolbar-row toolbar-row-split">
@@ -516,11 +530,25 @@
                   <div class="form-row-2">
                     <label class="field">
                       <span class="field-label">Từ ngày</span>
-                      <input id="set-period-start" class="input tabular" type="date">
+                      <span class="vn-date-wrap">
+                        <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="dd/mm/yyyy">dd/mm/yyyy</span>
+                        <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                          <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                          <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+                        </svg>
+                        <input id="set-period-start" class="vn-date-native" type="date">
+                      </span>
                     </label>
                     <label class="field">
                       <span class="field-label">Đến ngày</span>
-                      <input id="set-period-end" class="input tabular" type="date">
+                      <span class="vn-date-wrap">
+                        <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="dd/mm/yyyy">dd/mm/yyyy</span>
+                        <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                          <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                          <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+                        </svg>
+                        <input id="set-period-end" class="vn-date-native" type="date">
+                      </span>
                     </label>
                   </div>
                 </div>
@@ -896,10 +924,25 @@
           <span class="field-label">Nhân viên</span>
           <select id="man-uid" class="select"></select>
         </label>
-        <label class="field">
-          <span class="field-label">Ngày và giờ chấm</span>
-          <input id="man-time" class="input" type="datetime-local">
-        </label>
+        <div class="field">
+          <span class="field-label">Ngày và giờ chấm (24h)</span>
+          <input id="man-time" type="hidden">
+          <div class="vn-dt-row">
+            <span class="vn-date-wrap">
+              <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="dd/mm/yyyy">dd/mm/yyyy</span>
+              <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+              </svg>
+              <input id="man-date" class="vn-date-native" type="date" aria-label="Ngày chấm bù">
+            </span>
+            <span class="vn-time-24">
+              <select id="man-hh" class="vn-time-sel tabular" aria-label="Giờ chấm bù"></select>
+              <span class="vn-time-colon" aria-hidden="true">:</span>
+              <select id="man-mm" class="vn-time-sel tabular" aria-label="Phút chấm bù"></select>
+            </span>
+          </div>
+        </div>
         <label class="field">
           <span class="field-label">Ghi chú (không bắt buộc)</span>
           <input id="man-note" class="input" type="text" maxlength="120" placeholder="Ví dụ: Quên mang thẻ, mất điện">
@@ -951,10 +994,25 @@
         </div>
         <div id="lb-meta" class="lb-meta"></div>
         <div id="lb-edit-box" class="lb-edit-box" hidden>
-          <label class="field">
-            <span class="field-label">Giờ chấm công mới</span>
-            <input id="lb-edit-time" class="input tabular" type="datetime-local">
-          </label>
+          <div class="field">
+            <span class="field-label">Giờ chấm công mới (24h)</span>
+            <input id="lb-edit-time" type="hidden">
+            <div class="vn-dt-row">
+              <span class="vn-date-wrap">
+                <span class="vn-date-text tabular is-placeholder" data-vn-date-label data-placeholder="dd/mm/yyyy">dd/mm/yyyy</span>
+                <svg viewBox="0 0 24 24" class="icon icon-xs vn-date-ico" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="17" rx="2.5"></rect>
+                  <path d="M16 2v4"></path><path d="M8 2v4"></path><path d="M3 10h18"></path>
+                </svg>
+                <input id="lb-edit-date" class="vn-date-native" type="date" aria-label="Ngày chấm công mới">
+              </span>
+              <span class="vn-time-24">
+                <select id="lb-edit-hh" class="vn-time-sel tabular" aria-label="Giờ chấm công mới"></select>
+                <span class="vn-time-colon" aria-hidden="true">:</span>
+                <select id="lb-edit-mm" class="vn-time-sel tabular" aria-label="Phút chấm công mới"></select>
+              </span>
+            </div>
+          </div>
           <div id="lb-reason-chips" class="reason-chips">
             <button type="button" class="reason-chip" data-edit-reason="Mất điện/mạng">Mất điện/mạng</button>
             <button type="button" class="reason-chip" data-edit-reason="Quên quẹt thẻ">Quên quẹt thẻ</button>
@@ -1100,7 +1158,7 @@
     </div>
 
     <!-- ==================== MODAL: THÊM THƯỞNG / PHẠT / ỨNG ==================== -->
-    <div id="modal-adj" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-adj-title" hidden>
+    <div id="modal-adj" class="bottom-sheet bottom-sheet-top" role="dialog" aria-modal="true" aria-labelledby="modal-adj-title" hidden>
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-head">
         <h3 id="modal-adj-title" class="sheet-title">Thưởng / Phạt / Ứng lương</h3>
@@ -1297,7 +1355,7 @@
     </div>
 
     <!-- ==================== MODAL: ĐỔI MÃ THẺ ==================== -->
-    <div id="modal-replace-card" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="modal-replace-title" hidden>
+    <div id="modal-replace-card" class="bottom-sheet bottom-sheet-top" role="dialog" aria-modal="true" aria-labelledby="modal-replace-title" hidden>
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-head">
         <h3 id="modal-replace-title" class="sheet-title">Đổi mã thẻ nhân viên</h3>
@@ -1728,11 +1786,29 @@
       </div>
     </div>
 
+    <!-- ==================== IN-APP CONFIRM / PROMPT DIALOG ==================== -->
+    <div id="confirm-backdrop" class="confirm-backdrop" hidden></div>
+    <div id="modal-confirm" class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+      <h3 id="confirm-title" class="confirm-title">Xác nhận</h3>
+      <p id="confirm-msg" class="confirm-msg"></p>
+      <label id="confirm-check-wrap" class="confirm-check-row" hidden>
+        <input id="confirm-check" type="checkbox" class="switch-input">
+        <span id="confirm-check-label" class="confirm-check-label"></span>
+      </label>
+      <div id="confirm-input-wrap" class="confirm-input-wrap" hidden>
+        <input id="confirm-input" class="input tabular" type="text" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="confirm-actions">
+        <button id="btn-confirm-cancel" type="button" class="btn btn-secondary">Hủy</button>
+        <button id="btn-confirm-ok" type="button" class="btn btn-primary">Xác nhận</button>
+      </div>
+    </div>
+
     <!-- ==================== TOAST NOTIFICATION ==================== -->
     <div id="toast-box" class="toast-box" aria-live="polite" aria-atomic="true"></div>
 
   </div>
 
-  <script src="app.js?v=221" defer></script>
+  <script src="app.js?v=223" defer></script>
 </body>
 </html>
